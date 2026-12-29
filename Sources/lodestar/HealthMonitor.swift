@@ -237,7 +237,32 @@ final class HealthMonitor {
         }
     }
 
+    func startOver() {
+        eras.forget()
+        if enabled {
+            checkEra()
+        }
+    }
+
     func forgetBuffered() {
+        queue.sync {
+            pulse = HealthPulse()
+            clickPulse = ClickPulse()
+            window = HoldWindow()
+            tracker = PointerTracker()
+            pendingClicks = []
+            pendingPosted = []
+            pendingReleases = []
+            pendingReturns = []
+            pendingScrolls = []
+            lastKeyAt = nil
+            lastMouseAt = nil
+            lastDownAt = nil
+            lastPressure = nil
+            sampledRole = nil
+            pressureSamples = 0
+            minutes = 0
+        }
         keys.discardBuffered()
         pointerStore.discardBuffered()
         keys.close()

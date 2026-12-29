@@ -1738,6 +1738,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             health.forgetBuffered()
             forgetPerson()
             if let folder = vault.ring(.health).startNewRecord() {
+                health.startOver()
                 hud.flash("✓ New health record · the old files are in \(folder)")
             } else {
                 hud.flash("✕ Could not start a new health record — nothing changed")
@@ -1747,6 +1748,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             forgetPerson()
             health.forgetBuffered()
             observationStore?.clearHealth()
+            health.startOver()
             hud.flash("✓ Health record deleted")
         default:
             Log.error("settings", ["unknown action": action])
@@ -2481,6 +2483,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 forgetPerson()
                 health.forgetBuffered()
                 observationStore?.clearHealth()
+                health.startOver()
             }
             hud.flash(clears.logbook && clears.health ? "⌂ logbook and health cleared"
                 : clears.logbook ? "⌂ logbook cleared" : "⌂ health cleared")

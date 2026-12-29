@@ -51,4 +51,57 @@ final class HealthEraTests: XCTestCase {
         XCTAssertEqual(eras.count, 1, "the check that did return is written down")
         health.setEnabled(false)
     }
+
+    private func world() -> (health: HealthMonitor, observations: ObservationStore) {
+        let observations = ObservationStore(file: directory.appendingPathComponent("observations.json"),
+                                            vault: SealedFixture.vault(directory),
+                                            log: SealedFixture.eventLog(directory.appendingPathComponent("events.jsonl")))
+        observations.setHealthEnabled(true)
+        let health = HealthMonitor(directory: directory, vault: SealedFixture.vault(directory))
+        health.observations = observations
+        health.listensToTheMouse = false
+        health.readSettings = { InputSettings() }
+        return (health, observations)
+    }
+
+    private func written(_ kind: ObservationEvent.Kind, in observations: ObservationStore) -> [ObservationEvent] {
+        observations.flush()
+        return observations.healthLog.recent(days: 30, now: Date().addingTimeInterval(1)).filter { $0.kind == kind }
+    }
+
+    func testARecordStartedAfterAClearSaysWhichKeyboardItIsAbout() {
+        let (health, observations) = world()
+        health.setEnabled(true)
+        health.drainErasForTesting()
+        Stage.pump()
+        XCTAssertEqual(written(.era, in: observations).count, 1)
+
+        health.forgetBuffered()
+        observations.clearHealth()
+        XCTAssertEqual(written(.era, in: observations).count, 0)
+        health.startOver()
+        health.drainErasForTesting()
+        Stage.pump()
+        XCTAssertEqual(written(.era, in: observations).count, 1, "the new record opens with its era")
+        health.setEnabled(false)
+    }
+
+    func testKeysCountedBeforeAClearNeverReachTheNewRecord() {
+        let (health, observations) = world()
+        health.setEnabled(true)
+        let now = Date()
+        for index in 0 ..< 50 {
+            health.noteKey(backspace: false, at: now.addingTimeInterval(Double(index) * 0.1 - 60))
+            health.noteHold(0.09, at: now.addingTimeInterval(Double(index) * 0.1 - 60))
+        }
+        health.drainForTesting()
+        health.forgetBuffered()
+        observations.clearHealth()
+        health.startOver()
+        health.flush()
+        Stage.pump()
+        XCTAssertEqual(written(.pulse, in: observations).count, 0, "what the hand did before is gone with the rest")
+        XCTAssertEqual(written(.window, in: observations).count, 0)
+        health.setEnabled(false)
+    }
 }

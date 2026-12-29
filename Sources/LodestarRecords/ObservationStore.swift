@@ -424,20 +424,22 @@ public final class ObservationStore {
         record(event)
     }
 
+    private func predatesClear(_ start: Date) -> Bool {
+        healthClearedAt.map { start < $0 } ?? false
+    }
+
     public func healthPulse(_ event: ObservationEvent) {
-        guard event.kind == .pulse else { return }
+        guard event.kind == .pulse, !predatesClear(event.t) else { return }
         recordHealth(event)
     }
 
     public func healthWindow(_ event: ObservationEvent) {
-        guard event.kind == .window else { return }
+        guard event.kind == .window, !predatesClear(event.t) else { return }
         recordHealth(event)
     }
 
     public func voice(_ stats: VoiceStats, app: String?, at start: Date) {
-        if let cleared = healthClearedAt, start < cleared {
-            return
-        }
+        guard !predatesClear(start) else { return }
         var event = ObservationEvent(t: start, kind: .voice)
         event.voice = stats
         event.app = app
@@ -445,7 +447,7 @@ public final class ObservationStore {
     }
 
     public func clickPulse(_ event: ObservationEvent) {
-        guard event.kind == .clicks else { return }
+        guard event.kind == .clicks, !predatesClear(event.t) else { return }
         recordHealth(event)
     }
 

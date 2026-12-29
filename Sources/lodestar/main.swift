@@ -448,6 +448,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             pruneModels()
             settings.machineStateChanged()
         }
+        earHost.cleanupArrived = { [weak self] in
+            guard let self else { return }
+            applyEditor(config)
+        }
         earHost.ready = { [weak self] _ in
             self?.hud.flash("✓ Dictation's models are ready\nIt now hears each phrase again")
         }
@@ -2284,8 +2288,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                            vocabulary: config.draftWords, modelReady: EditorModels.isReady(engine))
         earHost.editorChanged()
         wireIntent(config)
-        if running, EditorManifest.forEngine(engine) != nil, EditorModels.directory(for: engine) == nil {
-            editorDownload.fetch(engine)
+        if running, let manifest = EditorManifest.forEngine(engine), EditorModels.directory(for: engine) == nil {
+            if earHost.fetchingCleanup?.folder != manifest.folder {
+                editorDownload.fetch(engine)
+            }
         } else if let fetching = editorDownload.engine {
             editorDownload.cancel(keepingPartial: !running && fetching == engine)
         }

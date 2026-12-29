@@ -50,6 +50,11 @@ package final class EarHost {
     package var sharesEditor: (CleanupModel) -> Bool = { _ in false }
     package var prepareShared: () -> Void = {}
     package var cleanupChanged: () -> Void = {}
+    package var cleanupArrived: () -> Void = {}
+    package var fetchingCleanup: EditorManifest? {
+        cleanupDownload.model.flatMap { _ in suited.cleanup?.manifest }
+    }
+
     package private(set) var draftModel: DraftModel?
     package var loaded: () -> Void = {}
     var hasCleanup: (CleanupModel) -> Bool = { EditorModels.directory(for: $0.manifest) != nil }
@@ -106,6 +111,7 @@ package final class EarHost {
             Log.info("draft", ["intent model downloaded": model.rawValue])
             configure(named)
             cleanupChanged()
+            cleanupArrived()
         }
     }
 

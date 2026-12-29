@@ -74,6 +74,9 @@ enum GallerySettings {
             $0.config = config
             $0.renderForTesting(place: SettingsModel.placeIndex("Routing"))
             $0.editEntryForTesting(kind: .routes, key: "example.com")
+            let field = $0.viewsForTesting(of: NSTextField.self).first { $0.stringValue == "example.com" }
+            field?.window?.layoutIfNeeded()
+            field.map { _ = $0.scrollToVisible($0.bounds.insetBy(dx: 0, dy: -Grid.column)) }
         })
         all.append(settings("search-empty") {
             $0.renderForTesting(place: nil)

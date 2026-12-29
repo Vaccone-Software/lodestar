@@ -67,4 +67,11 @@ final class DraftReservedTests: XCTestCase {
         let end = Draft.Reserved.end(of: 0 ..< 11, was: chars("hello world abc"), now: chars("hello wor, xyz abc"))
         XCTAssertEqual(end, 14)
     }
+
+    func testWhatIsStillOwedOfLandedWordsShrinksAsTheirFinalsArrive() {
+        XCTAssertEqual(Draft.Reserved.stillOwed(of: "and these last words", after: Heard("And these,")), "last words")
+        XCTAssertEqual(Draft.Reserved.stillOwed(of: "and these", after: Heard("And these.")), "", "all of them are accounted for")
+        XCTAssertNil(Draft.Reserved.stillOwed(of: "and these", after: Heard("And these too")), "it says more than landed")
+        XCTAssertNil(Draft.Reserved.stillOwed(of: "and these", after: Heard("Handies")), "and these are other words")
+    }
 }

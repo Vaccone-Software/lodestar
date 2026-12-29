@@ -45,6 +45,15 @@ public extension Draft {
             return Heard(rest, words: words)
         }
 
+        public static func stillOwed(of landed: String, after heard: Heard) -> String? {
+            func spoken(_ text: String) -> [Substring] {
+                text.split(whereSeparator: \.isWhitespace).filter { !normalized($0).isEmpty }
+            }
+            let landed = spoken(landed), heard = spoken(heard.text)
+            guard heard.count <= landed.count, zip(landed, heard).allSatisfy({ normalized($0) == normalized($1) }) else { return nil }
+            return landed.dropFirst(heard.count).joined(separator: " ")
+        }
+
         public static func end(of range: Range<Int>, was before: [Character], now after: [Character]) -> Int {
             var prefix = 0
             let shorter = min(before.count, after.count)

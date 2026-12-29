@@ -345,6 +345,7 @@ package final class DraftController {
 
     private var reservation = Draft.Reservation.none
     private var ghostSession = 0
+    private var ghostLanded: (session: Int, text: String)?
     private var lastVoiceAt: Date?
     static let voiceFloor: Float = 0.08
     static let voiceRecencySeconds: TimeInterval = 1.5
@@ -398,7 +399,7 @@ package final class DraftController {
             pasteRefused = true
             return nil
         }
-        return text
+        return String(Draft.lines(text))
     }
 
     private func flashPasteVerdict(_ text: String) {
@@ -645,7 +646,7 @@ package final class DraftController {
         send(.opened(.clip, draft: endings))
         door = .clip
         sessionStyle = editingStyle
-        clipOrigin = (clip, text)
+        clipOrigin = (clip, String(Draft.lines(text)))
         clipIcon = nil
         buffer = Draft.Buffer(text: text, cursor: 0)
         vim = Vim()
@@ -701,6 +702,15 @@ package final class DraftController {
             settleGhostAsSeen()
         }
         render()
+    }
+
+    private func landGhost() {
+        guard !buffer.ghost.isEmpty else { return }
+        let ghost = buffer.ghost
+        settle(Heard(ghost))
+        if ghostSession == session {
+            ghostLanded = (session, ghost)
+        }
     }
 
     private func settleGhostAsSeen() {
@@ -1127,6 +1137,14 @@ package final class DraftController {
             }
             guard isOpen, session == mine else { return }
             send(.delivered(session: mine))
+            if let landed = ghostLanded, landed.session == mine {
+                let owed = Draft.Reserved.stillOwed(of: landed.text, after: heard)
+                ghostLanded = owed.flatMap { $0.isEmpty ? nil : (mine, $0) }
+                if let rest = Draft.Reserved.remainder(of: heard, after: landed.text) {
+                    settle(rest)
+                }
+                return
+            }
             settle(heard)
         })
     }
@@ -1155,9 +1173,7 @@ package final class DraftController {
         case let .open(_, _, .restarting(take, _, _)) where take.session == mine:
             send(.restarted(session: mine))
         case let .landing(.stopping, draft, _) where session == mine:
-            if !buffer.ghost.isEmpty {
-                settle(Heard(buffer.ghost))
-            }
+            landGhost()
             send(.stopped(draft: draft))
         default:
             break
@@ -1223,6 +1239,7 @@ package final class DraftController {
             onActivity?()
             spendReservation()
             lastSpoken = nil
+            run = nil
             vim.speakOver(range, with: repaired, buffer: &buffer)
             if press != nil {
                 pointerUp()
@@ -1377,9 +1394,7 @@ package final class DraftController {
             if key == "return", !shift, !repeating, !command, !option, !control,
                [.stopping, .ears, .intent].contains(stage)
             {
-                if !buffer.ghost.isEmpty {
-                    settle(Heard(buffer.ghost))
-                }
+                landGhost()
                 Log.info("draft", ["commit": "landed by a second return"])
                 send(.landNow(draft: draft))
             }
@@ -1405,6 +1420,7 @@ package final class DraftController {
         if command {
             layoutTyper.reset()
             if mode == .normal, let keys = Self.normalModeChord(key, shift: shift) {
+                handActed()
                 for k in keys {
                     _ = vim.key(k, buffer: &buffer, pasteboard: pasteboardForDraft)
                 }
@@ -1424,6 +1440,7 @@ package final class DraftController {
             case "right":
                 buffer.moveVisualLineEnd(eyeLines); caretMoved = mode == .insert || caretMoved; render(); return true
             case "v":
+                handActed()
                 if mode == .normal {
                     let effects = vim.key(.char("p"), buffer: &buffer, pasteboard: pasteboardForDraft)
                     for case let .flash(text) in effects {
@@ -1439,13 +1456,14 @@ package final class DraftController {
                 render()
                 return true
             case "c":
-                if let selection = buffer.selection {
+                if let selection = vim.selection(in: buffer) {
                     writePasteboard(buffer.slice(selection)); flash?("⌂ copied")
                 } else {
                     writePasteboard(buffer.text); flash?("⌂ draft copied")
                 }
                 return true
             case "z":
+                handActed()
                 settleGhostAsSeen()
                 let effects = vim.undoInsertRun(&buffer, redo: shift)
                 for case let .flash(text) in effects {
@@ -1467,13 +1485,18 @@ package final class DraftController {
                 render()
                 return true
             case "x":
-                guard let selection = buffer.selection else {
+                guard let selection = vim.selection(in: buffer) else {
                     flash?("Nothing selected. ⌘A selects all")
                     return true
                 }
-                markSelectionStep()
+                handActed()
                 writePasteboard(buffer.slice(selection))
-                buffer.deleteSelection()
+                if case .visual = vim.mode {
+                    _ = vim.key(.char("d"), buffer: &buffer, pasteboard: pasteboardForDraft)
+                } else {
+                    markSelectionStep()
+                    buffer.deleteSelection()
+                }
                 render()
                 return true
             default:
@@ -1636,11 +1659,13 @@ package final class DraftController {
         case "tab":
             buffer.type("\t"); vim.typed("\t"); typedCharacters += 1
         default:
-            guard !control, var typed = Keys.character(for: key, shift: shift) else { return true }
+            var typed = Keys.character(for: key, shift: shift) ?? ""
+            guard !control, !typed.isEmpty || keycode != nil else { return true }
             if let keycode, let laid = layoutTyper.type(keycode: keycode, shift: shift, option: option) {
                 guard !laid.isEmpty else { render(); return true }
                 typed = laid
             }
+            guard !typed.isEmpty else { render(); return true }
             vim.typed(buffer.type(typed, joining: true))
             typedCharacters += 1
         }
@@ -1738,17 +1763,15 @@ package final class DraftController {
         if stopping {
             speech.stop { [weak self] in
                 guard let self, case .landing(.stopping, draft, _) = self.lifecycle.state else { return }
-                if !buffer.ghost.isEmpty {
-                    settle(Heard(buffer.ghost))
-                }
+                landGhost()
                 send(.stopped(draft: draft))
             }
         } else {
             if sessionStarted {
                 speech.stop {}
             }
-            if !listening, !buffer.ghost.isEmpty {
-                settle(Heard(buffer.ghost))
+            if !listening {
+                landGhost()
             }
             send(.stopped(draft: draft))
         }
@@ -1812,9 +1835,7 @@ package final class DraftController {
         case .ears:
             if case .timedOut(.stopping, _) = event {
                 Log.info("draft", ["commit": "landed by backstop", "ghost": !buffer.ghost.isEmpty])
-                if !buffer.ghost.isEmpty {
-                    settle(Heard(buffer.ghost))
-                }
+                landGhost()
             }
             if earPending == 0 {
                 send(.earsHeard(draft: draft))

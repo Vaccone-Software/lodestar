@@ -1063,6 +1063,8 @@ private actor AnalyzerBox {
     private var transcriber: SpeechTranscriber?
     private var continuation: AsyncStream<AnalyzerInput>.Continuation?
     private var liveContinuation: AsyncStream<[Float]>.Continuation?
+    static let liveDrain: Duration = .milliseconds(1800)
+    static let analyzerDrain: Duration = .milliseconds(500)
     private var results: Task<Void, Never>?
     private var feed: AudioFeed?
     private var format: AVAudioFormat?
@@ -1446,6 +1448,7 @@ private actor AnalyzerBox {
         continuation = nil
         liveContinuation?.finish()
         liveContinuation = nil
+        let drain = analyzer == nil ? Self.liveDrain : Self.analyzerDrain
         if let analyzer {
             let finished: Bool
             do {
@@ -1462,7 +1465,7 @@ private actor AnalyzerBox {
         }
         if let results {
             await Log.attempt("draft", ["speech": "the results loop did not end within the bound, and is left to end"]) {
-                try await abandoningAsyncAfter(.milliseconds(500), label: "speech.drain", limit: 4) {
+                try await abandoningAsyncAfter(drain, label: "speech.drain", limit: 4) {
                     await results.value
                 }
             }

@@ -231,4 +231,38 @@ final class SelectSessionTests: XCTestCase {
         reading.release()
         settle("the reading under way corrected the copy") { board.string(forType: .string) == "hello" }
     }
+
+    func testASymbolTypedBeforeTheWordsAreReadIsTheSymbol() {
+        let select = stage.engine.select
+        XCTAssertTrue(select.enter(door: .anchor))
+        _ = select.key("4", shift: true)
+        _ = select.key("1", shift: false)
+        select.adopt([(element: AXUIElementCreateSystemWide(), frame: CGRect(x: 20, y: 20, width: 400, height: 20),
+                       text: "41 people paid $100", settable: false, bounded: false, lineTier: true)])
+        XCTAssertEqual(select.queryForTesting, "$1")
+    }
+
+    func testLettersFromAnEmptiedSearchWaitForTheEyeToFindThemAgain() throws {
+        let time = TestClock()
+        let select = stage.engine.select
+        try withAmbient({ $0.clock = time.erased }) {
+            XCTAssertTrue(select.enter(door: .click))
+            XCTAssertEqual(select.key("/", shift: false), .pending)
+            select.backspace()
+            let emptied: AnyClock.Instant = time.erased.now
+            XCTAssertEqual(select.lettersDrawnAt, emptied, "a letter meant for the search presses nothing for a moment")
+        }
+    }
+
+    func testAWordReadFromPixelsIsOnlySelectedInTheFieldItWasPickedIn() {
+        let field = CGRect(x: 100, y: 100, width: 400, height: 200)
+        let picked = [CGRect(x: 120, y: 120, width: 60, height: 16)]
+        XCTAssertTrue(SelectController.isPicked(picked, in: field, foundAt: CGRect(x: 121, y: 119, width: 58, height: 18)))
+        XCTAssertTrue(SelectController.isPicked(picked, in: field, foundAt: nil), "an app that will not say where")
+        XCTAssertFalse(SelectController.isPicked(picked, in: field, foundAt: CGRect(x: 121, y: 260, width: 58, height: 18)),
+                       "the same word further down is not the one picked")
+        XCTAssertFalse(SelectController.isPicked([CGRect(x: 700, y: 120, width: 60, height: 16)], in: field, foundAt: nil),
+                       "a word beside the field is not in it")
+        XCTAssertFalse(SelectController.isPicked([], in: field, foundAt: nil))
+    }
 }

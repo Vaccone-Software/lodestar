@@ -35,8 +35,16 @@ enum HintTargets {
             }
     }
 
-    static func fire(_ target: Target, press: ClickPress) {
-        let point = CGPoint(x: target.frame.midX, y: target.frame.midY)
+    static func point(on frame: CGRect, within window: CGRect, displays: [CGRect]) -> CGPoint {
+        let inWindow = frame.intersection(window)
+        let shown = inWindow.isEmpty ? frame : inWindow
+        let seen = displays.map(shown.intersection).filter { !$0.isEmpty }
+            .max { $0.width * $0.height < $1.width * $1.height } ?? shown
+        return CGPoint(x: seen.midX, y: seen.midY)
+    }
+
+    static func fire(_ target: Target, within window: CGRect, press: ClickPress) {
+        let point = point(on: target.frame, within: window, displays: Displays.allBounds())
         Pointer.post(press.steps(at: point))
         Log.info("hint", ["action": press.rawValue, "text": target.isTextInput])
     }

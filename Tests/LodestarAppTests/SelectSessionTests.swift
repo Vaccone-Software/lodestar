@@ -248,6 +248,11 @@ final class SelectSessionTests: XCTestCase {
         try withAmbient({ $0.clock = time.erased }) {
             XCTAssertTrue(select.enter(door: .click))
             XCTAssertEqual(select.key("/", shift: false), .pending)
+            XCTAssertNil(select.lettersDrawnAt)
+            select.backspace()
+            XCTAssertNil(select.lettersDrawnAt, "nothing was typed, so nothing is still on its way")
+            select.paste("s")
+            select.backspace()
             select.backspace()
             let emptied: AnyClock.Instant = time.erased.now
             XCTAssertEqual(select.lettersDrawnAt, emptied, "a letter meant for the search presses nothing for a moment")

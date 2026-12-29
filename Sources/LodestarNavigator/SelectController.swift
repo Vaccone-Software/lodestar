@@ -71,6 +71,7 @@ package final class SelectController {
     private var grounding = OCRSense.Grounding([])
     private var modeEnteredAt: ContinuousClock.Instant?
     private var typedInMode = 0
+    private var searchWasTyped = false
     private var committedOutcome: String?
     private var pointerOnWindow: Bool?
     private var frozen: CGImage?
@@ -396,6 +397,7 @@ package final class SelectController {
         if door == .click {
             entryTyped = ""
             searching = true
+            searchWasTyped = true
         }
         guard core != nil else {
             for character in query where pendingKeys.count < 32 {
@@ -483,6 +485,7 @@ package final class SelectController {
             return takeBest(shift: shift)
         }
         heldReturn = nil
+        searchWasTyped = true
         let letter = key.count == 1 && key.first?.isLetter == true
         guard core != nil else {
             if !option, pendingKeys.count < 32, SelectCore.isSearchKey(key) {
@@ -888,6 +891,7 @@ package final class SelectController {
         if key == "/", !shift {
             entryTyped = ""
             searching = true
+            searchWasTyped = false
             renderSearch()
             return .pending
         }
@@ -910,7 +914,9 @@ package final class SelectController {
         bestMatch = nil
         boundsGeneration += 1
         _ = core?.seed(query: "")
-        lettersDrawnAt = Ambient.current.clock.now
+        if searchWasTyped {
+            lettersDrawnAt = Ambient.current.clock.now
+        }
         renderEntry()
     }
 
@@ -982,7 +988,7 @@ package final class SelectController {
             entryTyped = ""
             committedOutcome = "entry"
             Log.info("select", ["outcome": "entry-fired", "press": press.rawValue])
-            let window = windowFrame
+            let window = focusedFrame
             OffTap.run { HintTargets.fire(target, within: window, press: press) }
             return .done
         case .partial:
@@ -1513,7 +1519,7 @@ package final class SelectController {
     static func isPicked(_ picked: [CGRect], in field: CGRect, foundAt found: CGRect?) -> Bool {
         guard !picked.isEmpty, picked.allSatisfy({ field.contains(CGPoint(x: $0.midX, y: $0.midY)) }) else { return false }
         guard let found, found.width > 0, found.height > 0 else { return true }
-        return picked.contains { $0.insetBy(dx: -4, dy: -4).intersects(found) }
+        return picked.contains { $0.insetBy(dx: -Grid.tight, dy: -Grid.tight).intersects(found) }
     }
 
     private static func bounds(of range: CFRange, in element: AXUIElement) -> CGRect? {

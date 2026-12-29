@@ -2945,9 +2945,6 @@ func printUsage() {
       layout undo|redo|flip|fill|index <n>
       breath <address>            restore; save/delete <address> also
       state                       what is on screen, as JSON, parked included
-      draft speak|edit|close|commit|state
-      draft type <text> · key <name> [--shift] · audio <file>
-                                  drive the draft; audio feeds a file in place of the mic
       transcribe <file> [--name <term>]…
                                   hear a file with dictation's ear and print the words;
                                   each --name is a term to lean toward

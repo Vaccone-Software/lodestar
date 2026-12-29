@@ -18,6 +18,20 @@ struct ControlVerbs {
     let presenting: () -> Bool
     let draft: () -> DraftController?
 
+    static let isDevelopmentBuild: Bool = {
+        #if DEBUG
+            true
+        #else
+            false
+        #endif
+    }()
+
+    static func drivesDraft(developmentBuild: Bool = isDevelopmentBuild,
+                            environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool
+    {
+        developmentBuild || environment["LODESTAR_CONTROL_DRAFT"] == "1"
+    }
+
     func run(_ arguments: [String]) -> [String: Any] {
         switch ControlParse.parse(arguments) {
         case let .failure(problem):
@@ -47,6 +61,9 @@ struct ControlVerbs {
     }
 
     private func runDraft(_ verb: DraftVerb) -> [String: Any] {
+        guard Self.drivesDraft() else {
+            return ["ok": false, "error": "draft answers only in a development build, or one started with LODESTAR_CONTROL_DRAFT=1"]
+        }
         guard let draft = draft() else { return ["ok": false, "error": "the draft is not wired"] }
         switch verb {
         case let .open(door):

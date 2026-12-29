@@ -6,7 +6,7 @@ if [ -z "$FILE" ]; then
     FILE=$(mktemp -t draft).aiff
     say -o "$FILE" "Run the migration for user sessions and tail the log."
 fi
-"$L" draft state >/dev/null || { echo "✕ lodestar is not running or the verb is unknown"; exit 1; }
+"$L" draft state >/dev/null || { echo "✕ lodestar is not running, or is a release build started without LODESTAR_CONTROL_DRAFT=1"; exit 1; }
 "$L" draft speak >/dev/null
 sleep 1.5
 "$L" draft audio "$FILE" >/dev/null

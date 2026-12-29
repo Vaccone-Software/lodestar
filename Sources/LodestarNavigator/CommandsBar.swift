@@ -245,7 +245,8 @@ package final class CommandsBarController: NSObject, NSTextFieldDelegate, NSWind
         switch row.verb {
         case let .menu(item):
             let ok = MenuItems.press(item)
-            Log.info("menu-press", ["path": item.path.joined(separator: "›"), "ok": ok])
+            Log.info("menu-press", ["path": HotkeyEngine.traceTap ? item.path.joined(separator: "›") : "\(item.path.count) deep",
+                                    "ok": ok])
         }
     }
 

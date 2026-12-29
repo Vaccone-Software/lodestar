@@ -519,6 +519,10 @@ public final class ObservationStore {
         do {
             return try Rollup.roll(stream: MonthStream([log, healthLog]), file: file, ring: ring,
                                    fileSystem: fileSystem, now: now)
+        } catch is EventLog.LogUnavailable {
+            var outcome = Rollup.Outcome()
+            outcome.held = true
+            return outcome
         } catch {
             Log.warning("rollup: a shard holds a line of another month — reading the whole ring this time")
             return Rollup.roll(events: allEvents(log, healthLog), file: file, ring: ring,

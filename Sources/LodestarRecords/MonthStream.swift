@@ -8,8 +8,8 @@ final class MonthStream {
         self.logs = logs
     }
 
-    func months() -> [String] {
-        manifests = logs.map { $0.monthManifest() }
+    func months() throws -> [String] {
+        manifests = try logs.map { try $0.monthManifest() }
         return Set(manifests.flatMap(\.months)).sorted()
     }
 

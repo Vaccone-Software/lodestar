@@ -129,6 +129,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_: Notification) {
         Log.info("Lodestar \(Lodestar.version) starting (pid \(ProcessInfo.processInfo.processIdentifier))")
         launchStages.enter("takeover")
+        reloadAskedDuringLaunch.store(false, ordering: .relaxed)
+        signal(SIGUSR2) { _ in reloadAskedDuringLaunch.store(true, ordering: .relaxed) }
         takeOverPidFile()
         launchStages.enter("launch guard")
         beginLaunchGuard()
@@ -2856,6 +2858,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func installSignalHandler() {
+        defer {
+            if reloadAskedDuringLaunch.exchange(false, ordering: .relaxed) {
+                kill(getpid(), SIGUSR2)
+            }
+        }
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         source.setEventHandler {

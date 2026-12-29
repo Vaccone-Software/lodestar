@@ -840,6 +840,9 @@ package final class ClipboardStore {
         let data = Data(text.utf8)
         let newID = Self.identity(for: data)
         guard newID != live.id else { return live }
+        if let keepsake = keepsake(newID, over: live) {
+            return keepsake
+        }
         let key = SealingKey.generate()
         let fresh = Ref(storage: ClipboardSealed.newStorage(), blobKey: Data(key.exportedForWrapping()))
         do {
@@ -873,6 +876,12 @@ package final class ClipboardStore {
         return now
     }
 
+    private func keepsake(_ id: String, over live: Clipboard.Clip) -> Clipboard.Clip? {
+        guard !live.isPinned, let twin = index.first(where: { $0.id == id && $0.isPinned }) else { return nil }
+        delete(live.id)
+        return twin
+    }
+
     @discardableResult
     func shrink(_ id: String, keeping kept: [Int], of items: [ClipboardContent.Item]) -> Clipboard.Clip? {
         guard phase == .ready, let position = index.firstIndex(where: { $0.id == id }) else { return nil }
@@ -880,8 +889,11 @@ package final class ClipboardStore {
         let kept = kept.filter { items.indices.contains($0) }
         let remaining = kept.map { items[$0] }
         guard !remaining.isEmpty, remaining.count < items.count else { return nil }
-        let newID = Self.identity(for: Clipboard.identityData(items: remaining.map { $0.plain ?? $0.natives.first?.data ?? Data() }))
+        let newID = Self.identity(for: Clipboard.identityData(of: remaining, kind: .file))
         guard newID != live.id else { return live }
+        if let keepsake = keepsake(newID, over: live) {
+            return keepsake
+        }
         let key = SealingKey.generate()
         let fresh = Ref(storage: ClipboardSealed.newStorage(), blobKey: Data(key.exportedForWrapping()))
         do {
@@ -1276,13 +1288,19 @@ package final class ClipboardStore {
         dispatchPrecondition(condition: .onQueue(.main))
         guard phase == .ready else { return }
         let gone = Set(ids)
-        let storages = ids.compactMap { refs[$0]?.storage }
+        var storages = ids.compactMap { refs[$0]?.storage }
         index.removeAll { gone.contains($0.id) }
         for id in ids {
             refs[id] = nil
         }
+        var recorded = ids
+        for op in pendingOps.reversed() {
+            guard case let .replace(old, entry) = op, storages.contains(entry.storage), refs[old] == nil else { continue }
+            recorded.append(old)
+            storages += pendingOps.flatMap { $0.storages(of: old) }
+        }
         pendingOps.removeAll { $0.storages.contains { storages.contains($0) } }
-        commit(.delete(ids))
+        commit(.delete(recorded))
         removeFiles(of: ids, storages: storages)
         deletionOwed = true
         scheduleCompaction(after: Self.deletionDelay)

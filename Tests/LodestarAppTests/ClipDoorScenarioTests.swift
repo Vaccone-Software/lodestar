@@ -686,4 +686,31 @@ final class ClipboardStoreEditTests: XCTestCase {
         XCTAssertEqual(reloaded.clips.first { $0.id == clip.id }?.lines, 2)
         XCTAssertEqual(reloaded.clips.first { $0.id == clip.id }?.characters, 7)
     }
+
+    func testAnEditThatMatchesAKeepsakeLeavesTheKeepsakeAlone() throws {
+        let kept = seed("the address")
+        XCTAssertTrue(store.pin(kept.id))
+        store.name(kept.id, "Home")
+        let draft = seed("the adress")
+        let landed = try XCTUnwrap(store.replace(draft, withText: "the address"))
+        XCTAssertEqual(landed.id, kept.id)
+        XCTAssertEqual(store.clips.map(\.id), [kept.id], "one card, and it is the keepsake")
+        XCTAssertEqual(store.clips.first?.keptName, "Home")
+        XCTAssertNotNil(store.clips.first?.pinnedSlot)
+        XCTAssertEqual(store.plainText(kept.id), "the address")
+    }
+
+    func testACardEditedAndThenDeletedStaysDeletedAfterARelaunch() throws {
+        ClipboardStore.deletionDelay = 60
+        defer { ClipboardStore.deletionDelay = 2 }
+        let clip = seed("a password")
+        store.saveNow()
+        let once = try XCTUnwrap(store.replace(clip, withText: "a password, edited"))
+        let twice = try XCTUnwrap(store.replace(once, withText: "a password, edited twice"))
+        store.delete(twice.id)
+        store.saveNow()
+        store.close()
+        store = SealedFixture.clipboardStore(directory)
+        XCTAssertEqual(store.clips.map(\.id), [], "nothing of it comes back")
+    }
 }

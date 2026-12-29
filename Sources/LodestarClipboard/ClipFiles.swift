@@ -117,6 +117,12 @@ public extension Clipboard {
         item.natives.first { $0.type == fileURLType }?.data
     }
 
+    static func identityData(of items: [ClipboardContent.Item], kind: Kind) -> Data {
+        identityData(items: items.map { item in
+            (kind == .file ? fileAddress(in: item) : nil) ?? item.plain ?? item.natives.first?.data ?? Data()
+        })
+    }
+
     static func bookmark(for url: URL) -> Data? {
         try? url.bookmarkData(options: [], includingResourceValuesForKeys: [.volumeURLKey], relativeTo: nil)
     }

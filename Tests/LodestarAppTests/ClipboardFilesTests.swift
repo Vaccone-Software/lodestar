@@ -891,4 +891,56 @@ final class ClipboardFilesTests: XCTestCase {
         XCTAssertTrue(script.contains("for _ in 1 2 3 4 5 6 7 8 9; do\n    sleep 5"), "45 s, and up to 3 s a try for the answer")
         XCTAssertGreaterThan(ClipboardStore.prunePeriod, 9 * (5 + 3), "an older build put back cannot read a shrunk file card")
     }
+
+    private func copyAsFinder(_ urls: [URL]) {
+        board.clearContents()
+        board.writeObjects(urls.map { url in
+            let item = NSPasteboardItem()
+            item.setString(url.absoluteString, forType: .fileURL)
+            item.setString(url.lastPathComponent, forType: .string)
+            return item
+        })
+        controller.capture()
+    }
+
+    func testTwoFilesOfOneNameAreTwoCards() throws {
+        let here = try make("report.pdf")
+        let folder = files.appendingPathComponent("Other", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let there = folder.appendingPathComponent("report.pdf")
+        try Data("there".utf8).write(to: there)
+        copyAsFinder([here])
+        try XCTAssertTrue(store.pin(XCTUnwrap(store.clips.first).id))
+        copyAsFinder([there])
+        XCTAssertEqual(store.clips.count, 2)
+        let kept = try XCTUnwrap(store.clips.first(where: \.isPinned))
+        XCTAssertEqual(store.itemData(kept).compactMap(Clipboard.fileAddress(in:)).first,
+                       Data(here.absoluteString.utf8), "the keepsake still holds the file it was made from")
+        XCTAssertNil(store.clips.first { $0.id != kept.id }?.pinnedSlot)
+    }
+
+    func testAFileAndTextThatIsItsNameAreTwoCards() throws {
+        try copyAsFinder([make("plan.txt")])
+        board.clearContents()
+        board.setString("plan.txt", forType: .string)
+        controller.capture()
+        XCTAssertEqual(store.clips.map(\.kind), [.text, .file])
+    }
+
+    func testRestoringAFileCardMadeBeforeAddressesKeepsItInPlace() throws {
+        let url = try make("old.txt")
+        let old = ClipboardStore.identity(for: Data("old.txt".utf8))
+        let item = ClipboardContent.Item(plain: Data("old.txt".utf8),
+                                         natives: [(type: Clipboard.fileURLType, data: Data(url.absoluteString.utf8))])
+        store.record(id: old, kind: .file, items: [item], imageData: nil, preview: "old.txt",
+                     sourceBundleID: nil, sourceAppName: nil)
+        let restored = NSPasteboardItem()
+        restored.setString(url.absoluteString, forType: .fileURL)
+        restored.setString("old.txt", forType: .string)
+        restored.setString("", forType: NSPasteboard.PasteboardType("com.raycast.RestoredType"))
+        board.clearContents()
+        board.writeObjects([restored])
+        controller.capture()
+        XCTAssertEqual(store.clips.map(\.id), [old], "no second card for its own restore")
+    }
 }

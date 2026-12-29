@@ -127,6 +127,32 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(Draft.SelfCorrection.apply("Ship on Monday or rather Tuesday.").text, "Ship on Tuesday.")
     }
 
+    func testACueIsFoundPastAFillerAndAcrossASentenceEnd() {
+        for (spoken, meant) in [("Push it, um, never mind.", ""), ("Meet at three. Sorry, four.", "Meet at four."),
+                                ("Send it Monday. Sorry, Tuesday.", "Send it Tuesday."),
+                                ("Send it Monday, uh, sorry, Tuesday.", "Send it Tuesday."),
+                                ("Meet at three thirty, sorry, four.", "Meet at four."),
+                                ("Is it Monday? No wait, Tuesday.", "Is it Tuesday."),
+                                ("Meet at three. No wait four.", "Meet at four."),
+                                ("Meet at three. Or actually four.", "Meet at four."),
+                                ("Meet at three. No wait at four.", "Meet at four."),
+                                ("Send it to Claude on Monday. No wait, I mean Tuesday.", "Send it to Claude on Tuesday.")]
+        {
+            XCTAssertEqual(Draft.SelfCorrection.apply(spoken).text, meant, spoken)
+        }
+    }
+
+    func testWordsThatOnlySoundLikeACueStay() {
+        for text in ["Is there a queue? No wait at all.", "I have an itch, scratch that for me.", "I said no, I mean it.",
+                     "Yes, sorry, I was late.", "I want to scratch that.", "Thanks for waiting. Sorry, traffic.",
+                     "There was no queue, no wait at all.",
+                     "I have two. Sorry, one more thing.", "It won't scratch that.", "I'll come Monday. Sorry, not Tuesday.",
+                     "She asked me to stay, wait, no one else did."]
+        {
+            XCTAssertEqual(Draft.SelfCorrection.apply(text).text, text, text)
+        }
+    }
+
     func testFillersGo() {
         XCTAssertEqual(Draft.SelfCorrection.withoutFillers("Um, so we, uh, ship it.").0, "So we ship it.")
         XCTAssertEqual(Draft.SelfCorrection.withoutFillers("the umbrella and the hum").0, "the umbrella and the hum")

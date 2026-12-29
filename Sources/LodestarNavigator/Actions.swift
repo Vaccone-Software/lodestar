@@ -705,11 +705,18 @@ package final class Actions {
         record.orientation(on: layout.uuid(of: display))
     }
 
+    static func isSameApp(_ window: WindowModel.Window, _ member: BreathMember) -> Bool {
+        if let ours = window.bundleID, let theirs = member.bundleID {
+            return ours == theirs
+        }
+        return window.appName.lowercased() == member.appName.lowercased()
+    }
+
     private func restoreBreath(_ record: BreathRecord) {
         var resolvedPairs: [(member: BreathMember, id: CGWindowID)] = []
         var missing: [BreathMember] = []
         for member in record.members {
-            if let window = model.window(CGWindowID(member.windowID)), model.verify(window.id) {
+            if let window = model.window(CGWindowID(member.windowID)), Self.isSameApp(window, member), model.verify(window.id) {
                 resolvedPairs.append((member, window.id))
                 continue
             }
@@ -945,7 +952,8 @@ package final class Actions {
         bestAliveWindow(among: aliveCandidates(bundleID: bundleID, appName: appName))
     }
 
-    private func bestAliveWindow(among candidates: [WindowModel.Window]) -> WindowModel.Window? {
+    private func bestAliveWindow(among alive: [WindowModel.Window]) -> WindowModel.Window? {
+        let candidates = Placement.places(among: alive)
         guard let anyone = candidates.first else { return nil }
         if candidates.count == 1 {
             return anyone

@@ -131,4 +131,20 @@ final class RecordingMover: WindowMoving, @unchecked Sendable {
     }
 
     func raise(_: WindowModel.Window) {}
+
+    func testAWindowNumberMacOSGaveToAnotherAppIsNotTheLayoutsWindow() throws {
+        let world = try StandInActionsWorld()
+        defer { world.close() }
+        let window = world.window(71, name: "Notes", pid: 990_050)
+        func member(_ bundleID: String?, _ name: String) -> BreathMember {
+            BreathMember(windowID: 71, bundleID: bundleID, appName: name, title: "Notes", frame: .zero)
+        }
+        XCTAssertTrue(Actions.isSameApp(window, member("com.apple.Notes", "notes")), "a name decides when an identifier is missing")
+        XCTAssertFalse(Actions.isSameApp(window, member(nil, "Mail")))
+        let named = WindowModel.Window(id: 71, element: window.element, pid: window.pid, appName: "Notes",
+                                       bundleID: "com.apple.Notes", title: "Notes", frame: window.frame,
+                                       isMinimized: false, isAlive: true, lastFocused: nil, deadAt: nil)
+        XCTAssertTrue(Actions.isSameApp(named, member("com.apple.Notes", "Notizen")), "an app renamed by the language is the same app")
+        XCTAssertFalse(Actions.isSameApp(named, member("com.apple.mail", "Notes")))
+    }
 }

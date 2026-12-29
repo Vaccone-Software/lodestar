@@ -20,6 +20,11 @@ public enum Placement {
         return .replace
     }
 
+    public static func places(among windows: [WindowModel.Window]) -> [WindowModel.Window] {
+        let places = windows.filter { isPlace(subrole: $0.subrole) }
+        return places.isEmpty ? windows : places
+    }
+
     public static func isPlace(subrole: String?) -> Bool {
         subrole == nil || subrole == "AXStandardWindow"
     }

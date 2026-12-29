@@ -41,4 +41,17 @@ final class PlacementTests: XCTestCase {
         XCTAssertNil(Placement.reorder([10, 20, 30], move: 10, toDigit: 5), "out of range")
         XCTAssertNil(Placement.reorder([10, 20, 30], move: 30, toDigit: 9), "already last")
     }
+
+    func testAPlaceIsPreferredToAPanelAndAPanelToNothing() {
+        func window(_ id: CGWindowID, subrole: String?) -> WindowModel.Window {
+            var made = WindowModel.Window(id: id, element: AXUIElementCreateApplication(1), pid: 1, appName: "App",
+                                          bundleID: nil, title: "", frame: .zero, isMinimized: false, isAlive: true,
+                                          lastFocused: nil, deadAt: nil)
+            made.subrole = subrole
+            return made
+        }
+        let panel = window(1, subrole: "AXFloatingWindow"), place = window(2, subrole: "AXStandardWindow")
+        XCTAssertEqual(Placement.places(among: [panel, place]).map(\.id), [2])
+        XCTAssertEqual(Placement.places(among: [panel]).map(\.id), [1], "an app with only a panel is still reached")
+    }
 }

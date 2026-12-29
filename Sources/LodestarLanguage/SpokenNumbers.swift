@@ -102,6 +102,9 @@ public extension Draft {
                 }
                 if let replacement {
                     tokens.replaceSubrange(i ..< j, with: [lead + replacement + trail])
+                } else if values.contains(nil) {
+                    i = j
+                    continue
                 }
                 i += 1
             }

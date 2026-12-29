@@ -49,15 +49,16 @@ public extension Draft {
 
         private static let between = #"[,.]?\s+"#
         private static let scratch = NSRegularExpression.constant(
-            #"[,.;]?\s*\b(?:scratch that|never mind|forget that)\b[,.;]?\s*"#, options: [.caseInsensitive],
-        )
-        private static let repair = NSRegularExpression.constant(
-            #"[,.;]?\s*\b(?:no"# + between + #"wait(?:"# + between + #"I mean)?|wait"# + between
-                + #"no|no"# + between + #"I mean|sorry"# + between + #"I mean|or rather|or actually|no"#
-                + between + #"actually)\b[,.;]?\s*"#,
+            #"(?:^|[,.;:!?…–—-])\s*(?:scratch that|never mind|forget that)(?:[,.;:!?…–—-]\s*|\s*$)|[,.;]\s*\bscratch that\b\s*|\bscratch that\b[,.;]\s*"#,
             options: [.caseInsensitive],
         )
-        private static let sorry = try! NSRegularExpression(pattern: #"[,.]\s+sorry[,.]\s+"#, options: [.caseInsensitive])
+        private static let repair = NSRegularExpression.constant(
+            #"(?:[,.;]?\s*\b(?:no"# + between + #"wait"# + between + #"I mean|no"# + between + #"I mean|sorry"#
+                + between + #"I mean|or rather)|(?:^|[,.;:!?…–—-])\s*(?:no"# + between + #"wait|wait"# + between
+                + #"no|or actually|no"# + between + #"actually))\b[,.;]?\s*"#,
+            options: [.caseInsensitive],
+        )
+        private static let sorry = try! NSRegularExpression(pattern: #",\s+sorry,\s+"#, options: [.caseInsensitive])
         private static let boundary: Set<String> = Set("""
         to of in on at for with by from into onto about over under is are was were be the a an and or but than as via
         """.split(whereSeparator: \.isWhitespace).map(String.init))

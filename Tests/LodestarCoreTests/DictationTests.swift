@@ -104,9 +104,27 @@ final class DictationTests: XCTestCase {
     }
 
     func testOrdinarySpeechIsLeftAlone() {
-        for text in ["No, I think we should wait.", "I mean it.", "Sorry to bother you.", "Actually it works."] {
+        for text in ["No, I think we should wait.", "I mean it.", "Sorry to bother you.", "Actually it works.",
+                     "Don't forget that the meeting moved to Friday.", "Tell Sam I never mind waiting for him.",
+                     "Is it red or actually blue?", "I want to scratch that itch.", "There is no wait today.",
+                     "The build is red. Sorry, the runner died.", "Forget that the build failed."]
+        {
             XCTAssertEqual(Draft.SelfCorrection.apply(text).text, text, text)
         }
+    }
+
+    func testSpokenYearsAndClockTimesStayWhole() {
+        for text in ["In twenty twenty five", "nineteen eighty four", "at three thirty five"] {
+            XCTAssertEqual(Draft.SpokenNumbers.written(text), text)
+        }
+        XCTAssertEqual(Draft.SpokenNumbers.written("twenty five of them"), "25 of them")
+    }
+
+    func testACueOnItsOwnTakesBackTheSentenceBefore() {
+        XCTAssertEqual(Draft.SelfCorrection.apply("Push it. Scratch that. Commit it first.").text, "Commit it first.")
+        XCTAssertEqual(Draft.SelfCorrection.apply("Push it. Never mind.").text, "")
+        XCTAssertEqual(Draft.SelfCorrection.apply("Meet at three, sorry, four.").text, "Meet at four.")
+        XCTAssertEqual(Draft.SelfCorrection.apply("Ship on Monday or rather Tuesday.").text, "Ship on Tuesday.")
     }
 
     func testFillersGo() {

@@ -2930,7 +2930,7 @@ func printUsage() {
       clipboard clear  erase the clipboard history
       observations         what Lodestar has noticed about how you reach things
       observations engine  the fitted models behind it, working shown
-      observations clear   delete both records (--logbook or --health for one)
+      observations clear   delete both records (--habits or --health for one)
       health <grain>       the health record as JSON lines, for analysis (health schema)
       health export <dir>  the health record decrypted to plaintext files
       config-path      print the config file path
@@ -3004,9 +3004,21 @@ if cliArguments.contains("schema") {
     exit(0)
 }
 
+switch DestructiveCommand.verdict(on: Array(cliArguments)) {
+case .proceed:
+    break
+case .help:
+    Log.stdoutEnabled = true
+    printUsage()
+    exit(0)
+case let .refused(why):
+    print("✕ \(why). Nothing was changed")
+    exit(64)
+}
+
 if cliArguments.contains("observations") {
     runObservations(clear: cliArguments.contains("clear"),
-                    logbookOnly: cliArguments.contains("--logbook"),
+                    logbookOnly: cliArguments.contains("--logbook") || cliArguments.contains("--habits"),
                     healthOnly: cliArguments.contains("--health"),
                     engine: cliArguments.contains("engine"))
 }

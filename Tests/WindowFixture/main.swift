@@ -1,8 +1,8 @@
 import AppKit
 
 final class FixtureWindow: NSWindow {
-    override func constrainFrameRect(_ frameRect: NSRect, to _: NSScreen?) -> NSRect {
-        frameRect
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        visible ? super.constrainFrameRect(frameRect, to: screen) : frameRect
     }
 
     override var canBecomeKey: Bool {

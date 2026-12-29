@@ -169,6 +169,34 @@ final class RealWindowDeskTests: XCTestCase {
         XCTAssertTrue(Displays.visibleFrame(containing: next.bounds).insetBy(dx: -2, dy: -2).contains(landed),
                       "on the next display, filling it")
     }
+
+    func testAWindowParkedFromAnyDisplayShowsOnNoOther() throws {
+        let screens = Displays.ordered()
+        guard screens.count > 1 else { throw XCTSkip("one display attached") }
+        for home in screens {
+            let start = CGRect(x: home.bounds.minX + 100, y: home.bounds.minY + 100, width: 500, height: 400)
+            world = try RealWindowWorld(displays: .live, frames: [start, start.offsetBy(dx: 60, dy: 60)], visible: true)
+            let (a, b) = (world.ids[0], world.ids[1])
+            world.layout.replace(with: a, on: home.id)
+            world.settle()
+            let filled = try XCTUnwrap(world.frame(a))
+            world.layout.replace(with: b, on: home.id)
+            world.settle()
+
+            let parked = try XCTUnwrap(world.frame(a))
+            print("parked from \(home.bounds): \(filled) went to \(parked)")
+            let showing = screens.map { $0.bounds.intersection(parked) }.filter { !$0.isEmpty }
+            XCTAssertEqual(showing.count, 1, "parked at \(parked), it shows \(showing)")
+            XCTAssertEqual(showing.first?.width ?? 0, 1, accuracy: 0.5)
+            XCTAssertLessThanOrEqual(showing.first?.height ?? 0, 40)
+
+            _ = world.layout.undo()
+            world.settle()
+            try world.assertFrame(a, filled, "undo brings it back to \(home.bounds)")
+            world.close()
+            world = nil
+        }
+    }
 }
 
 final class RealWindowWorld {

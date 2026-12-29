@@ -12,9 +12,10 @@ public enum Meetings {
             case .meet:
                 [#"https://meet\.google\.com/(?:lookup/[\w\-]+|[a-z]{3}-[a-z]{4}-[a-z]{3})[\w?=&.\-]*"#]
             case .teams:
-                [#"https://teams\.(?:microsoft|live)\.com/l/meetup-join/[\w?=&.%\-/]+"#]
+                [#"https://teams\.(?:microsoft|live)\.com/(?:l/meetup-join|meet)/[\w?=&.%\-/]+"#]
             case .webex:
-                [#"https://(?:[\w-]+\.)?webex\.com/(?:meet|join|wbxmjs)/[\w?=&.\-/]+"#]
+                [#"https://(?:[\w-]+\.)?webex\.com/(?:meet|join|wbxmjs)/[\w?=&.\-/]+"#,
+                 #"https://(?:[\w-]+\.)?webex\.com/(?:[\w.\-]+/)+j\.php\?[\w=&.%\-]+"#]
             case .facetime:
                 [#"https://facetime\.apple\.com/join[\w?=&.#\-/]*"#]
             }
@@ -55,7 +56,7 @@ public enum Meetings {
                     else { continue }
                     if earliest == nil || range.lowerBound < earliest!.at {
                         earliest = (range.lowerBound,
-                                    Link(provider: provider, url: String(field[range])))
+                                    Link(provider: provider, url: withoutFullStop(field[range])))
                     }
                 }
             }
@@ -64,6 +65,14 @@ public enum Meetings {
             }
         }
         return nil
+    }
+
+    private static func withoutFullStop(_ match: Substring) -> String {
+        var url = match
+        while url.last == "." {
+            url.removeLast()
+        }
+        return String(url)
     }
 
     public struct NativeJoin: Equatable {
@@ -88,6 +97,7 @@ public enum Meetings {
             return NativeJoin(url: "zoommtg://\(host)/join?\(query)",
                               bundleIDs: ["us.zoom.xos"])
         case .teams:
+            guard link.url.contains("/l/meetup-join/") else { return nil }
             let stripped = link.url.replacingOccurrences(of: "https://", with: "")
             return NativeJoin(url: "msteams://\(stripped)",
                               bundleIDs: ["com.microsoft.teams2", "com.microsoft.teams"])
@@ -197,6 +207,9 @@ public enum Meetings {
                 place = "zoom/" + parts[1]
             } else {
                 place = host + "/" + parts.joined(separator: "/") + (components.fragment.map { "#" + $0 } ?? "")
+                if let id = components.queryItems?.first(where: { $0.name.lowercased() == "mtid" })?.value {
+                    place += "?" + id
+                }
             }
         }
         return SHA256.hash(data: Data(place.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()

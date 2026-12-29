@@ -128,4 +128,13 @@ final class OverheadTests: XCTestCase {
                        "the folded remainder names nothing and is not a category")
         XCTAssertEqual(pool.first?.secondsPerDay ?? 0, 90.0, accuracy: 0.001)
     }
+
+    func testADayIsTheHandsDayAndNotGreenwichs() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        let afternoon = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-11-09T23:00:00Z"))
+        let evening = afternoon.addingTimeInterval(2 * 3600)
+        XCTAssertEqual(Overhead.activeDays([afternoon, evening], calendar: calendar), 1)
+        XCTAssertEqual(Overhead.activeDays([afternoon, evening.addingTimeInterval(86400)], calendar: calendar), 2)
+    }
 }

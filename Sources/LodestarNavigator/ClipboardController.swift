@@ -249,13 +249,14 @@ package final class ClipboardController {
 
         let imageData = Clipboard.picture(among: items[0].natives)?.data
 
-        let identity = Clipboard.identityData(items: items.map { item in
-            item.plain ?? item.natives.first?.data ?? Data()
-        })
+        let kind: Clipboard.Kind = imageData != nil ? .image
+            : Clipboard.kind(ofCopy: boardItems.map(\.types)) == .file ? .file : .text
+        let identity = Clipboard.identityData(of: items, kind: kind)
         guard !identity.isEmpty else { return }
         let id = ClipboardStore.identity(for: identity)
+        let idByName = ClipboardStore.identity(for: Clipboard.identityData(of: items, kind: .text))
 
-        if Clipboard.isRestore(types: types), store.contains(id) {
+        if Clipboard.isRestore(types: types), store.contains(id) || store.contains(idByName) {
             Log.info("clipboard", ["restore": "kept in place"])
             return
         }
@@ -266,8 +267,6 @@ package final class ClipboardController {
                 ?? "clip")
             : Clipboard.preview(of: readable)
         let sourceHost = Clipboard.sourceHost(fromURL: snapshot.sourceURL)
-        let kind: Clipboard.Kind = imageData != nil ? .image
-            : Clipboard.kind(ofCopy: boardItems.map(\.types)) == .file ? .file : .text
         let long = kind == .text && readable.utf8.count > Self.countedInlineLimit
         let counted = kind == .text && !long ? Clipboard.counts(of: readable) : nil
         store.record(id: id, kind: kind,
@@ -597,6 +596,8 @@ package final class ClipboardController {
     func replaceText(of clip: Clipboard.Clip, with text: String) {
         if store.replace(clip, withText: text) != nil {
             flash("⌂ Saved to the card")
+        } else if store.isAnotherKeepsake(text, than: clip) {
+            flash("⌂ Another keepsake already holds that text\nBoth stay as they were")
         } else {
             flash("✕ The card could not be saved")
         }

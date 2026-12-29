@@ -686,4 +686,57 @@ final class ClipboardStoreEditTests: XCTestCase {
         XCTAssertEqual(reloaded.clips.first { $0.id == clip.id }?.lines, 2)
         XCTAssertEqual(reloaded.clips.first { $0.id == clip.id }?.characters, 7)
     }
+
+    func testAnEditThatMatchesAKeepsakeLeavesTheKeepsakeAlone() throws {
+        let kept = seed("the address")
+        XCTAssertTrue(store.pin(kept.id))
+        store.name(kept.id, "Home")
+        let draft = seed("the adress")
+        let landed = try XCTUnwrap(store.replace(draft, withText: "the address"))
+        XCTAssertEqual(landed.id, kept.id)
+        XCTAssertEqual(store.clips.map(\.id), [kept.id], "one card, and it is the keepsake")
+        XCTAssertEqual(store.clips.first?.keptName, "Home")
+        XCTAssertNotNil(store.clips.first?.pinnedSlot)
+        XCTAssertEqual(store.plainText(kept.id), "the address")
+    }
+
+    func testACardEditedAndThenDeletedStaysDeletedAfterARelaunch() throws {
+        ClipboardStore.deletionDelay = 60
+        defer { ClipboardStore.deletionDelay = 2 }
+        let clip = seed("a password")
+        store.saveNow()
+        let once = try XCTUnwrap(store.replace(clip, withText: "a password, edited"))
+        let twice = try XCTUnwrap(store.replace(once, withText: "a password, edited twice"))
+        store.delete(twice.id)
+        store.saveNow()
+        store.close()
+        store = SealedFixture.clipboardStore(directory)
+        XCTAssertEqual(store.clips.map(\.id), [], "nothing of it comes back")
+    }
+
+    func testOneKeepsakeEditedIntoAnotherLeavesBoth() throws {
+        let one = seed("one"), two = seed("two")
+        XCTAssertTrue(store.pin(one.id))
+        XCTAssertTrue(store.pin(two.id))
+        let before = store.clips
+        XCTAssertNil(try store.replace(XCTUnwrap(store.clips.first { $0.id == one.id }), withText: "two"))
+        XCTAssertTrue(store.isAnotherKeepsake("two", than: one), "so the flash can say why")
+        XCTAssertEqual(store.clips.map(\.id), before.map(\.id))
+        XCTAssertEqual(store.clips.map(\.pinnedSlot), before.map(\.pinnedSlot))
+        XCTAssertEqual(store.plainText(one.id), "one")
+        XCTAssertEqual(store.plainText(two.id), "two")
+    }
+
+    func testKeepingTextAKeepsakeAlreadyHoldsKeepsItsFormats() throws {
+        let data = Data("styled".utf8)
+        let id = ClipboardStore.identity(for: data)
+        store.record(id: id, kind: .text, items: [.init(plain: data, natives: [(type: "public.html", data: Data("<b>styled</b>".utf8))])],
+                     imageData: nil, preview: "styled", sourceBundleID: nil, sourceAppName: nil)
+        store.flushIO()
+        XCTAssertTrue(store.pin(id))
+        XCTAssertEqual(store.file(text: "styled")?.id, id)
+        let kept = try XCTUnwrap(store.clips.first { $0.id == id })
+        XCTAssertEqual(store.itemData(kept).first?.natives.map(\.type), ["public.html"])
+        XCTAssertNotNil(kept.pinnedSlot)
+    }
 }

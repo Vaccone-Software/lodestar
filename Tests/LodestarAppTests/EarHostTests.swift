@@ -305,6 +305,20 @@ private struct Quiet: EditorBackend {
         Thread.sleep(forTimeInterval: 0.003)
     }
 
+    func testTheEditorWaitsForAFetchUnderWayAndNotForOneThatFailed() {
+        let broken = EditorManifest(repo: "example/shared", revision: "1", files: [.init(path: "a", size: 1, sha256: "not a digest")])
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("lodestar-shared-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let host = EarHost(clock: clock.erased, cleanupDownload: EditorDownload(root: root, manifests: { _ in broken }))
+        var settled = 0
+        host.cleanupSettled = { settled += 1 }
+        XCTAssertNil(host.fetchingCleanup)
+        host.cleanupDownload.fetch(.cleanup(.qwen36))
+        XCTAssertEqual(host.fetchingCleanup?.folder, CleanupModel.qwen36.manifest.folder)
+        pump(until: { settled == 1 })
+        XCTAssertNil(host.fetchingCleanup, "a failed fetch holds nobody up")
+    }
+
     func testTheEarStaysThirtyMinutesAndTheModelFive() async {
         XCTAssertEqual(EarHost.idle, .seconds(30 * 60))
         XCTAssertEqual(EarHost.modelIdle, .seconds(5 * 60))

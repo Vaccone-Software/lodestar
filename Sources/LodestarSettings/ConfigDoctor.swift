@@ -447,6 +447,10 @@ package func runReload() -> Never {
     exit(1)
 }
 
+func recordsCleared(logbookOnly: Bool, healthOnly: Bool) -> (logbook: Bool, health: Bool) {
+    (logbookOnly || !healthOnly, healthOnly || !logbookOnly)
+}
+
 package func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly: Bool = false,
                              engine: Bool) -> Never
 {
@@ -457,8 +461,7 @@ package func runObservations(clear: Bool, logbookOnly: Bool = false, healthOnly:
     }
     let store = ObservationStore(vault: vault)
     if clear {
-        let logbook = !healthOnly
-        let health = !logbookOnly
+        let (logbook, health) = recordsCleared(logbookOnly: logbookOnly, healthOnly: healthOnly)
         if logbook {
             store.clearLogbook()
         }

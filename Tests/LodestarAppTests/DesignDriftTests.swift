@@ -419,7 +419,6 @@ final class DesignDriftTests: XCTestCase {
             ("ClipColor.swift", "s == s.uppercased()", "reading a colour, not drawing a key"),
             ("Vim.swift", "ch.uppercased()", "vim's case toggle on the text"),
             ("Vim.swift", "text.uppercased()", "vim's gU on the text"),
-            ("Vim.swift", "Character($0.uppercased())", "vim's case toggle on the text"),
             ("Keys.swift", "key.uppercased()", "what a key types with shift: data the engine matches on"),
             ("CodeNamesCasing.swift", "$0.uppercased()", "UPPER_SNAKE for a name in code"),
             ("ClipTime.swift", "s.uppercased()", "reading a time"),

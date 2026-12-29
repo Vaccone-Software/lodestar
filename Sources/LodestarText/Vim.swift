@@ -207,18 +207,15 @@ public struct Vim {
         }
     }
 
-    private func place(_ range: Range<Int>, with text: String, buffer: inout Draft.Buffer) {
-        let cursor = buffer.cursor
-        let target = min(range.lowerBound, buffer.count) ..< min(range.upperBound, buffer.count)
-        buffer.replace(target, with: text)
-        let delta = text.count - target.count
-        if cursor <= target.lowerBound {
-            buffer.setCursor(cursor)
-        } else if cursor >= target.upperBound {
-            buffer.setCursor(cursor + delta)
-        } else {
-            buffer.setCursor(target.lowerBound + text.count)
-        }
+    private mutating func place(_ range: Range<Int>, with text: String, buffer: inout Draft.Buffer) {
+        let held = buffer.cursor
+        let rewrite = buffer.rewrite(range, with: text)
+        guard case .visual = mode else { return }
+        let first = rewrite.moved(min(visualAnchor, held))
+        let last = max(first, rewrite.moved(max(visualAnchor, held) + 1) - 1)
+        let anchorLeads = visualAnchor <= held
+        visualAnchor = anchorLeads ? first : last
+        buffer.setCursor(anchorLeads ? last : first)
     }
 
     @discardableResult
@@ -325,7 +322,7 @@ public struct Vim {
         if pendingG {
             pendingG = false
             switch key {
-            case .char("g"): return applyMotion(.line(0), &buffer, pasteboard: pasteboard)
+            case .char("g"): return applyMotion(.line((count ?? 1) - 1), &buffer, pasteboard: pasteboard)
             default: clearPending(); return []
             }
         }
@@ -573,7 +570,7 @@ public struct Vim {
             guard let text = pasteboard(), !text.isEmpty else { return [.flash("⌂ nothing to paste")] }
             snapshot(buffer)
             let target = line ? lineRange(covering: range, buffer, keepNewline: true) : range
-            buffer.replace(target, with: text)
+            buffer.replace(target, with: line && text.hasSuffix("\n") ? String(text.dropLast()) : text)
             buffer.setCursor(max(target.lowerBound, buffer.cursor - 1))
             mode = .normal
             clampNormal(&buffer)
@@ -585,7 +582,7 @@ public struct Vim {
             let flipped: String = switch c {
             case "u": text.lowercased()
             case "U": text.uppercased()
-            default: String(text.map { $0.isUppercase ? Character($0.lowercased()) : Character($0.uppercased()) })
+            default: text.map { ch in ch.isUppercase ? ch.lowercased() : ch.uppercased() }.joined()
             }
             buffer.replace(range, with: flipped)
             buffer.setCursor(range.lowerBound)
@@ -613,7 +610,7 @@ public struct Vim {
         case wordForward(big: Bool), wordBack(big: Bool), wordEnd(big: Bool)
         case lineStart, firstNonBlank, lineEnd
         case line(Int), lastLine
-        case find(Character, Character)
+        case find(Character, Character, adjacent: Bool = false)
         case paragraphBack, paragraphForward
         case matchBracket
     }
@@ -629,8 +626,19 @@ public struct Vim {
         count = nil
         var target: Target?
         var cursor = buffer.cursor
-        for _ in 0 ..< n {
-            guard let step = resolve(motion, from: cursor, buffer), step.index != cursor || target == nil else { break }
+        var lastFrom = cursor
+        for turn in 0 ..< n {
+            var stepping = motion
+            if turn > 0, case let .find(kind, c, _) = motion {
+                stepping = .find(kind, c)
+            }
+            guard let step = resolve(stepping, from: cursor, buffer), step.index != cursor || target == nil else {
+                if case .find = motion {
+                    target = nil
+                }
+                break
+            }
+            lastFrom = cursor
             cursor = step.index
             target = step
         }
@@ -659,8 +667,9 @@ public struct Vim {
                 }
                 return operate(pending, .range(buffer.cursor ..< min(buffer.count, end + 1)), &buffer, pasteboard: pasteboard)
             }
-            if pending != "y", case .wordForward = motion, landed.index > buffer.lineEnd(from: buffer.cursor) {
-                landed = Target(index: buffer.lineEnd(from: buffer.cursor))
+            if case .wordForward = motion, landed.index > buffer.lineEnd(from: lastFrom) {
+                let end = buffer.lineEnd(from: lastFrom)
+                landed = Target(index: end == lastFrom && pending == "d" ? end + 1 : end)
             }
             let span = span(from: buffer.cursor, to: landed, buffer)
             return operate(pending, span, &buffer, pasteboard: pasteboard)
@@ -739,7 +748,13 @@ public struct Vim {
         case .lastLine:
             let start = buffer.lineStart(from: chars.count)
             return Target(index: firstNonBlank(buffer, from: start), linewise: true)
-        case let .find(kind, c):
+        case let .find(kind, c, adjacent):
+            if adjacent {
+                let beside = kind == "t" ? cursor + 1 : cursor - 1
+                if chars.indices.contains(beside), chars[beside] == c {
+                    return Target(index: cursor, inclusive: kind == "t")
+                }
+            }
             switch kind {
             case "f", "t":
                 var i = cursor + 1
@@ -926,7 +941,7 @@ public struct Vim {
         switch kind {
         case "f", "t", "F", "T":
             lastFind = (kind, c)
-            return applyMotion(.find(kind, c), &buffer, pasteboard: { nil })
+            return applyMotion(.find(kind, c, adjacent: op != nil && "tT".contains(kind)), &buffer, pasteboard: { nil })
         case "r":
             let n = count ?? 1
             count = nil
@@ -949,7 +964,10 @@ public struct Vim {
         guard let range = textObject(c, inner: inner, buffer) else { clearPending(); return [] }
         if let pending = op {
             op = nil; opCount = nil; count = nil
-            return operate(pending, .range(range), &buffer, pasteboard: pasteboard)
+            let keepsLine = pending == "c" && "ps".contains(c) && !range.isEmpty
+                && buffer.characters[range.upperBound - 1] == "\n" && !takesTheLastLine(range, inner: inner, buffer)
+            let taken = keepsLine ? range.lowerBound ..< range.upperBound - 1 : range
+            return operate(pending, .range(taken), &buffer, pasteboard: pasteboard)
         }
         if case .visual = mode {
             visualAnchor = range.lowerBound
@@ -957,6 +975,24 @@ public struct Vim {
             return []
         }
         return []
+    }
+
+    private func takesTheLastLine(_ range: Range<Int>, inner: Bool, _ buffer: Draft.Buffer) -> Bool {
+        guard range.upperBound == buffer.count else { return false }
+        return buffer.lineIsBlank(at: range.upperBound - 1) || (!inner && !buffer.lineIsBlank(at: buffer.cursor))
+    }
+
+    private func linesAlike(at place: Int, _ buffer: Draft.Buffer) -> Range<Int> {
+        let blank = buffer.lineIsBlank(at: place)
+        var a = buffer.lineStart(from: place)
+        var b = buffer.lineEnd(from: place)
+        while a > 0, buffer.lineIsBlank(at: a - 1) == blank {
+            a = buffer.lineStart(from: a - 1)
+        }
+        while b + 1 < buffer.count, buffer.lineIsBlank(at: b + 1) == blank {
+            b = buffer.lineEnd(from: b + 1)
+        }
+        return a ..< b
     }
 
     private func textObject(_ c: Character, inner: Bool, _ buffer: Draft.Buffer) -> Range<Int>? {
@@ -992,17 +1028,22 @@ public struct Vim {
             }
             return range
         case "s":
+            let place = min(buffer.cursor, chars.count)
+            if buffer.lineIsBlank(at: place) {
+                return textObject("p", inner: inner, buffer)
+            }
+            let paragraph = linesAlike(at: place, buffer)
             var a = cursor, b = cursor
-            while a > 0, !".!?".contains(chars[a - 1]) || (a < chars.count && !chars[a].isWhitespace) {
+            while a > paragraph.lowerBound, !".!?".contains(chars[a - 1]) || (a < chars.count && !chars[a].isWhitespace) {
                 a -= 1
             }
-            while a < chars.count, chars[a].isWhitespace {
+            while a < paragraph.upperBound, chars[a].isWhitespace {
                 a += 1
             }
-            while b < chars.count, !".!?".contains(chars[b]) {
+            while b < paragraph.upperBound, !".!?".contains(chars[b]) {
                 b += 1
             }
-            var end = min(chars.count, b + 1)
+            var end = max(a, min(paragraph.upperBound, b + 1))
             if !inner {
                 while end < chars.count, chars[end] == " " {
                     end += 1
@@ -1010,21 +1051,16 @@ public struct Vim {
             }
             return a ..< end
         case "p":
-            var a = buffer.lineStart(from: cursor)
-            var b = buffer.lineEnd(from: cursor)
-            while a > 0, !buffer.lineIsBlank(at: a - 1) {
-                a = buffer.lineStart(from: a - 1)
-            }
-            while b < chars.count, b + 1 < chars.count, !buffer.lineIsBlank(at: b + 1) {
-                b = buffer.lineEnd(from: b + 1)
-            }
-            var end = min(chars.count, b + 1)
+            let place = min(buffer.cursor, chars.count)
+            let blank = buffer.lineIsBlank(at: place)
+            let lines = linesAlike(at: place, buffer)
+            var end = min(chars.count, lines.upperBound + 1)
             if !inner {
-                while end < chars.count, buffer.lineIsBlank(at: end) {
+                while end < chars.count, buffer.lineIsBlank(at: end) != blank {
                     end = min(chars.count, buffer.lineEnd(from: end) + 1)
                 }
             }
-            return a ..< end
+            return lines.lowerBound ..< end
         case "\"", "'", "`":
             return quotePair(c, inner: inner, buffer, at: cursor)
         case "q":
@@ -1263,7 +1299,8 @@ public struct Vim {
                 buffer.setCursor(firstNonBlank(buffer, from: start))
             }
         } else {
-            let at = after ? min(buffer.count, buffer.cursor + (buffer.count > 0 ? 1 : 0)) : buffer.cursor
+            let onText = buffer.cursor < buffer.count && buffer.characters[buffer.cursor] != "\n"
+            let at = after && onText ? buffer.cursor + 1 : buffer.cursor
             buffer.replace(at ..< at, with: text)
             buffer.setCursor(max(at, buffer.cursor - 1))
         }
@@ -1290,6 +1327,7 @@ public struct Vim {
 
     private mutating func spell(_ prefix: Character, _ c: Character, _ buffer: inout Draft.Buffer) -> [Effect] {
         count = nil
+        guard op == nil else { clearPending(); return [] }
         let marks = spellMarks.enumerated().sorted { $0.element.lowerBound < $1.element.lowerBound }
         switch (prefix, c) {
         case ("]", "s"), ("[", "s"):
@@ -1573,6 +1611,12 @@ public struct Vim {
         buffer.setCursor(range.lowerBound)
         clampNormal(&buffer)
         noteChange()
+    }
+
+    public mutating func cutSelection(_ buffer: inout Draft.Buffer) {
+        guard case .visual = mode else { return }
+        clearPending()
+        _ = key(.char("d"), buffer: &buffer, pasteboard: { nil })
     }
 
     private mutating func clearPending() {

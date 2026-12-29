@@ -77,4 +77,44 @@ final class WebRoutingTests: XCTestCase {
             "https://g.co/s?q=a%26b",
         )
     }
+
+    func testAPatternWithADotMatchesASiteAndNotTheEndOfAnother() {
+        let routes = ["x.com": "work"]
+        for ours in ["x.com", "https://x.com/home", "mobile.x.com", "https://mobile.x.com:443/a", "HTTPS://X.com?q=1"] {
+            XCTAssertEqual(WebRouting.route(ours, routes: routes), "work", ours)
+        }
+        for other in ["netflix.com", "https://www.netflix.com/browse", "https://example.com/?next=x.com",
+                      "https://example.com/x.com", "x.comcast.net", "https://xx.com"]
+        {
+            XCTAssertNil(WebRouting.route(other, routes: routes), other)
+        }
+    }
+
+    func testAPatternWithADotMayCarryAPathASchemeAPortOrALeadingDot() {
+        XCTAssertEqual(WebRouting.route("https://github.com/acme/repo", routes: ["github.com/acme": "work"]), "work")
+        XCTAssertNil(WebRouting.route("https://github.com/other", routes: ["github.com/acme": "work"]))
+        XCTAssertEqual(WebRouting.route("https://docs.acme.io/a", routes: ["https://docs.acme.io": "work"]), "work")
+        XCTAssertEqual(WebRouting.route("app.acme.dev:8443/x", routes: ["acme.dev:8443": "work"]), "work")
+        XCTAssertEqual(WebRouting.route("eu.acme.io", routes: [".acme.io": "work"]), "work")
+        XCTAssertEqual(WebRouting.route("https://mail.google.co.uk", routes: ["mail.google.": "work"]), "work")
+    }
+
+    func testASavedLinkIsRoutedBySiteAndByNameAlike() {
+        let routes = ["x.com": "work", "films": "home"]
+        XCTAssertNil(WebRouting.route("nf netflix.com", routes: routes))
+        XCTAssertNil(WebRouting.route("nf https://www.netflix.com", routes: routes))
+        XCTAssertEqual(WebRouting.route("feed https://x.com/home", routes: routes), "work")
+        XCTAssertEqual(WebRouting.route("films netflix.com", routes: routes), "home")
+    }
+
+    func testAUserInTheAddressIsNotItsSiteAndAPatternStartingWithASlashIsAPath() {
+        XCTAssertEqual(WebRouting.route("https://bob@x.com/a", routes: ["x.com": "work"]), "work")
+        XCTAssertNil(WebRouting.route("https://x.com@example.org/a", routes: ["x.com": "work"]))
+        XCTAssertEqual(WebRouting.route("https://a.com/files/report.pdf", routes: ["/report.pdf": "work"]), "work")
+    }
+
+    func testAPatternWithoutADotStillMatchesAnywhere() {
+        XCTAssertEqual(WebRouting.route("https://example.com/acme/x", routes: ["acme": "work"]), "work")
+        XCTAssertEqual(WebRouting.route("how to acme", routes: ["acme": "work"]), "work")
+    }
 }

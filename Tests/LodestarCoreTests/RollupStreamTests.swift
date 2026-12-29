@@ -194,7 +194,7 @@ final class RollupStreamTests: XCTestCase {
         shard.close()
 
         let stream = MonthStream([store.log, store.healthLog])
-        _ = stream.months()
+        _ = try stream.months()
         XCTAssertThrowsError(try stream.visit("2026-09", kinds: nil) { _ in }) {
             XCTAssertTrue($0 is EventLog.MisplacedLine)
         }
@@ -202,13 +202,52 @@ final class RollupStreamTests: XCTestCase {
         XCTAssertTrue(added.contains("2026-08"), "the stray's own month is rolled, as the whole read does")
     }
 
-    func testMonthsAreTheUnionOfShardsLiveFileAndPending() {
+    func testMonthsAreTheUnionOfShardsLiveFileAndPending() throws {
         let store = makeStore()
         append(Self.events, to: store)
         flush(store)
         store.log.compact(now: Self.now)
         store.healthLog.compact(now: Self.now)
         let stream = MonthStream([store.log, store.healthLog])
-        XCTAssertEqual(stream.months(), ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"])
+        XCTAssertEqual(try stream.months(), ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"])
+    }
+
+    private final class HealthLocked: KeyCustody {
+        private let base: InMemoryKeyCustody
+        init(_ base: InMemoryKeyCustody) {
+            self.base = base
+        }
+
+        func load(name: String) throws(CustodyError) -> [UInt8]? {
+            if name == Vault.RingName.health.custodyName {
+                throw .unavailable(.locked)
+            }
+            return try base.load(name: name)
+        }
+
+        func store(_ bytes: [UInt8], name: String) throws(CustodyError) {
+            try base.store(bytes, name: name)
+        }
+
+        func delete(name: String) throws(CustodyError) {
+            try base.delete(name: name)
+        }
+    }
+
+    func testAMonthIsHeldWhileTheHealthLogCannotBeRead() {
+        let custody = InMemoryKeyCustody()
+        let file = directory.appendingPathComponent("observations.json")
+        let written = ObservationStore(file: file, vault: Vault(custody: custody, directory: directory))
+        append(Self.events, to: written)
+        flush(written)
+
+        let locked = ObservationStore(file: file, vault: Vault(custody: HealthLocked(custody), directory: directory))
+        let held = locked.roll(now: Self.now)
+        XCTAssertTrue(held.held)
+        XCTAssertEqual(held.added, [], "a month without its health half is never archived as whole")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: locked.rollupFile.path))
+
+        let open = ObservationStore(file: file, vault: Vault(custody: custody, directory: directory))
+        XCTAssertEqual(open.roll(now: Self.now).added, ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10"])
     }
 }

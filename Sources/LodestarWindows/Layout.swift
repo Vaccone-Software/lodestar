@@ -297,7 +297,7 @@ public final class LayoutController {
             guard let window = model.window(id), window.isAlive else { continue }
             parking.unpark(window)
         }
-        park(step.park)
+        park(step.park.filter { !arriving.contains($0) })
         if !step.park.isEmpty || !step.unpark.isEmpty {
             onChange?()
         }

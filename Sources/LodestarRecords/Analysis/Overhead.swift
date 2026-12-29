@@ -35,13 +35,14 @@ public struct Overhead: Equatable {
 
     public let channels: [Channel]
 
-    static func activeDays(_ stamps: [Date]) -> Int {
-        Set(stamps.map { Int($0.timeIntervalSince1970 / 86400) }).count
+    static func activeDays(_ stamps: [Date], calendar: Calendar) -> Int {
+        Set(stamps.map { DayFile.day(of: $0, calendar: calendar) }).count
     }
 
     public static func compute(events: [ObservationEvent], latency: LatencyModel?,
                                health: Health.Summary?, clicks: Health.Clicks?,
-                               days: Int = 28, now: Date = Moment.now.date) -> Overhead
+                               days: Int = 28, now: Date = Moment.now.date,
+                               calendar: Calendar = .current) -> Overhead
     {
         let cutoff = now.addingTimeInterval(-Double(days) * 86400)
         let window = events.filter { $0.t >= cutoff }
@@ -71,7 +72,7 @@ public struct Overhead: Equatable {
                 continue
             }
         }
-        let navDays = max(1, activeDays(navStamps))
+        let navDays = max(1, activeDays(navStamps, calendar: calendar))
         if navActs > 0 {
             channels.append(Channel(
                 name: "navigation",
@@ -93,7 +94,7 @@ public struct Overhead: Equatable {
                 stamps.append(event.t)
             }
             if sessions > 0 {
-                let selectDays = max(1, activeDays(stamps))
+                let selectDays = max(1, activeDays(stamps, calendar: calendar))
                 channels.append(Channel(
                     name: "select",
                     actsPerDay: Double(sessions) / Double(selectDays),
@@ -115,7 +116,7 @@ public struct Overhead: Equatable {
                 stamps.append(event.t)
             }
             if pastes > 0 {
-                let pasteDays = max(1, activeDays(stamps))
+                let pasteDays = max(1, activeDays(stamps, calendar: calendar))
                 channels.append(Channel(
                     name: "clipboard",
                     actsPerDay: Double(pastes) / Double(pasteDays),
@@ -141,7 +142,7 @@ public struct Overhead: Equatable {
             }
         }
         if speakDrafts > 0, landedWords > 0 {
-            let draftDays = max(1, activeDays(speakStamps))
+            let draftDays = max(1, activeDays(speakStamps, calendar: calendar))
             channels.append(Channel(
                 name: "dictation",
                 actsPerDay: Double(speakDrafts) / Double(draftDays),

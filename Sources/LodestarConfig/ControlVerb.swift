@@ -97,6 +97,9 @@ public enum ControlParse {
             }
 
         case "breath":
+            if let unknown = args.first(where: { $0.hasPrefix("-") }) {
+                return .failure(ControlError("unknown option \(unknown)"))
+            }
             guard let head = args.first else { return .failure(ControlError("breath needs an address")) }
             switch head {
             case "save", "delete":

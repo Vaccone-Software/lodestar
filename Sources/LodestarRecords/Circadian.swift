@@ -185,10 +185,7 @@ public enum Circadian {
         var cursor = start
         let end = start.addingTimeInterval(span)
         while cursor < end {
-            let nextHour = calendar.date(bySetting: .minute, value: 0,
-                                         of: cursor.addingTimeInterval(3600))
-                .map { calendar.date(bySetting: .second, value: 0, of: $0) ?? $0 }
-                ?? cursor.addingTimeInterval(3600)
+            let nextHour = calendar.dateInterval(of: .hour, for: cursor)?.end ?? cursor.addingTimeInterval(3600)
             let slice = min(end, nextHour)
             let seconds = slice.timeIntervalSince(cursor)
             if seconds > 0 {
@@ -202,10 +199,10 @@ public enum Circadian {
 
     static func dayOrdinal(_ date: Date, calendar: Calendar) -> Int {
         let shifted = DayFile.countingDay(of: date, calendar: calendar, startHour: dayStartHour)
-        var components = calendar.dateComponents([.year, .month, .day], from: shifted)
-        components.timeZone = calendar.timeZone
-        let day = calendar.date(from: components) ?? shifted
-        return Int(day.timeIntervalSince1970 / 86400)
+        let civil = calendar.dateComponents([.era, .year, .month, .day], from: shifted)
+        var utc = Calendar(identifier: calendar.identifier)
+        utc.timeZone = .gmt
+        return Int(((utc.date(from: civil) ?? shifted).timeIntervalSince1970 / 86400).rounded(.down))
     }
 
     static func minutesSinceDayStart(_ date: Date, calendar: Calendar) -> Double {

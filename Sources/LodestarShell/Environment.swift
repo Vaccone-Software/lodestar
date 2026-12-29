@@ -90,6 +90,10 @@ package final class EraTracker {
         var intervals: [String: ReportInterval]?
     }
 
+    package func forget() {
+        cached.withLock { $0 = (true, nil) }
+    }
+
     package func migrateLegacy() -> RecordMigration {
         var outcome = RecordMigration()
         switch stored.migrate() {

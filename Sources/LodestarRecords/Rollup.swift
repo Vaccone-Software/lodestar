@@ -821,7 +821,7 @@ public struct Rollup: Codable, Equatable {
         let stored = SealedValueFile(url: file, ring: ring, fileSystem: fileSystem)
         guard var archive = openArchive(stored, file: file, outcome: &outcome) else { return outcome }
         let open = monthKey(now)
-        let months = stream.months()
+        let months = try stream.months()
         guard months.contains(where: { $0 != open && archive.months[$0] == nil }) else {
             return outcome
         }

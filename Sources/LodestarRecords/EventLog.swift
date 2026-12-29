@@ -1190,18 +1190,27 @@ extension EventLog {
     }
 
     struct MisplacedLine: Error {}
+    struct LogUnavailable: Error {}
+
+    private func readLocked(_ url: URL) throws -> Data {
+        let contents = LineStore.read(plaintext: url, ring: ring, fileSystem: fileSystem)
+        if contents.unavailable, ring.availability != .keyLost {
+            throw LogUnavailable()
+        }
+        return contents.bytes
+    }
 
     private struct Placement: Decodable {
         let t: Date
         let kind: ObservationEvent.Kind
     }
 
-    func monthManifest() -> MonthManifest {
-        io.sync {
+    func monthManifest() throws -> MonthManifest {
+        try io.sync {
             var manifest = MonthManifest()
             var months = Set(shardMonthsLocked())
             let decoder = Self.makeDecoder()
-            let bytes = LineStore.read(plaintext: file, ring: ring, fileSystem: fileSystem).bytes
+            let bytes = try readLocked(file)
             var known: (month: String, from: Date, to: Date)?
             LineStore.forEachLine(bytes) { range in
                 guard let stamp = try? decoder.decode(Placement.self, from: bytes[range]) else { return }
@@ -1231,7 +1240,7 @@ extension EventLog {
             var lines = MonthLines()
             let decoder = Self.makeDecoder()
             func take(_ url: URL, segment: UInt8, strict: Bool) throws {
-                let bytes = LineStore.read(plaintext: url, ring: ring, fileSystem: fileSystem).bytes
+                let bytes = try readLocked(url)
                 let buffer = lines.buffers.count
                 var kept = false
                 var misplaced = false

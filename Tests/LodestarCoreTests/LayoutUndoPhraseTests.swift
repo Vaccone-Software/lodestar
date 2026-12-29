@@ -5,6 +5,7 @@ final class LayoutUndoPhraseTests: XCTestCase {
     private let display = CGRect(x: 0, y: 0, width: 1600, height: 900)
     private var model: PhraseFakeWindows!
     private var layout: LayoutController!
+    private var parking: ParkingLot!
 
     override func setUp() {
         model = PhraseFakeWindows()
@@ -15,7 +16,8 @@ final class LayoutUndoPhraseTests: XCTestCase {
             displayContaining: { _ in Displays.DisplayInfo(id: 1, bounds: self.display) },
             uuid: { _ in "uuid" },
         )
-        layout = LayoutController(model: model, parking: ParkingLot(mover: mover, bounds: { [self.display] }),
+        parking = ParkingLot(mover: mover, bounds: { [self.display] })
+        layout = LayoutController(model: model, parking: parking,
                                   mover: mover, displays: oracle)
         layout.reconcileDisplays()
         for id in 10 ... 60 {
@@ -178,6 +180,17 @@ final class LayoutUndoPhraseTests: XCTestCase {
         _ = layout.undo()
         XCTAssertEqual(layout.members(on: 1), [10, 20], "the letter is undone alone")
         XCTAssertEqual(layout.orientation(on: 1), flipped, "the flip is not undone with it")
+    }
+
+    func testRedoNeverParksAWindowItIsPuttingBack() {
+        standing()
+        letter { layout.replace(with: 30, on: 1, sweeping: [40]) }
+        joiningLetter { layout.add(40, on: 1) }
+        XCTAssertEqual(layout.members(on: 1), [30, 40])
+        _ = layout.undo()
+        _ = layout.redo()
+        XCTAssertEqual(layout.members(on: 1), [30, 40])
+        XCTAssertFalse(parking.isParked(40), "a member of the layout is never left in the corner")
     }
 
     func testAJoiningLetterThatRecordsStillClearsRedo() {

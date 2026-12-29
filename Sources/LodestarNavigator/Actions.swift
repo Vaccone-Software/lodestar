@@ -705,15 +705,27 @@ package final class Actions {
         record.orientation(on: layout.uuid(of: display))
     }
 
-    private func restoreBreath(_ record: BreathRecord) {
+    static func isSameApp(_ window: WindowModel.Window, _ member: BreathMember) -> Bool {
+        if let ours = window.bundleID, let theirs = member.bundleID {
+            return ours == theirs
+        }
+        return window.appName.lowercased() == member.appName.lowercased()
+    }
+
+    func restoreBreath(_ record: BreathRecord) {
+        func isStanding(_ member: BreathMember) -> Bool {
+            model.window(CGWindowID(member.windowID)).map { Self.isSameApp($0, member) && model.verify($0.id) } ?? false
+        }
+        let standing = Set(record.members.filter(isStanding).map { CGWindowID($0.windowID) })
         var resolvedPairs: [(member: BreathMember, id: CGWindowID)] = []
         var missing: [BreathMember] = []
         for member in record.members {
-            if let window = model.window(CGWindowID(member.windowID)), model.verify(window.id) {
-                resolvedPairs.append((member, window.id))
+            let own = CGWindowID(member.windowID)
+            if standing.contains(own), !resolvedPairs.contains(where: { $0.id == own }) {
+                resolvedPairs.append((member, own))
                 continue
             }
-            let taken = Set(resolvedPairs.map(\.id))
+            let taken = standing.union(resolvedPairs.map(\.id))
             let candidates = aliveCandidates(bundleID: member.bundleID, appName: member.appName)
                 .filter { !taken.contains($0.id) }
             if let best = bestTitleMatch(member.title, in: candidates) {
@@ -945,7 +957,8 @@ package final class Actions {
         bestAliveWindow(among: aliveCandidates(bundleID: bundleID, appName: appName))
     }
 
-    private func bestAliveWindow(among candidates: [WindowModel.Window]) -> WindowModel.Window? {
+    private func bestAliveWindow(among alive: [WindowModel.Window]) -> WindowModel.Window? {
+        let candidates = Placement.places(among: alive)
         guard let anyone = candidates.first else { return nil }
         if candidates.count == 1 {
             return anyone

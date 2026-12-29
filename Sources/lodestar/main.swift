@@ -129,6 +129,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_: Notification) {
         Log.info("Lodestar \(Lodestar.version) starting (pid \(ProcessInfo.processInfo.processIdentifier))")
         launchStages.enter("takeover")
+        reloadAskedDuringLaunch.store(false, ordering: .relaxed)
+        signal(SIGUSR2) { _ in reloadAskedDuringLaunch.store(true, ordering: .relaxed) }
         takeOverPidFile()
         launchStages.enter("launch guard")
         beginLaunchGuard()
@@ -445,6 +447,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             wireIntent(config)
             pruneModels()
             settings.machineStateChanged()
+        }
+        earHost.cleanupSettled = { [weak self] in
+            guard let self else { return }
+            applyEditor(config)
         }
         earHost.ready = { [weak self] _ in
             self?.hud.flash("✓ Dictation's models are ready\nIt now hears each phrase again")
@@ -1738,6 +1744,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             health.forgetBuffered()
             forgetPerson()
             if let folder = vault.ring(.health).startNewRecord() {
+                health.startOver()
                 hud.flash("✓ New health record · the old files are in \(folder)")
             } else {
                 hud.flash("✕ Could not start a new health record — nothing changed")
@@ -1747,6 +1754,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             forgetPerson()
             health.forgetBuffered()
             observationStore?.clearHealth()
+            health.startOver()
             hud.flash("✓ Health record deleted")
         default:
             Log.error("settings", ["unknown action": action])
@@ -2280,8 +2288,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                            vocabulary: config.draftWords, modelReady: EditorModels.isReady(engine))
         earHost.editorChanged()
         wireIntent(config)
-        if running, EditorManifest.forEngine(engine) != nil, EditorModels.directory(for: engine) == nil {
-            editorDownload.fetch(engine)
+        if running, let manifest = EditorManifest.forEngine(engine), EditorModels.directory(for: engine) == nil {
+            if earHost.fetchingCleanup?.folder != manifest.folder {
+                editorDownload.fetch(engine)
+            } else if editorDownload.engine != nil {
+                editorDownload.cancel()
+            }
         } else if let fetching = editorDownload.engine {
             editorDownload.cancel(keepingPartial: !running && fetching == engine)
         }
@@ -2481,6 +2493,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 forgetPerson()
                 health.forgetBuffered()
                 observationStore?.clearHealth()
+                health.startOver()
             }
             hud.flash(clears.logbook && clears.health ? "⌂ logbook and health cleared"
                 : clears.logbook ? "⌂ logbook cleared" : "⌂ health cleared")
@@ -2853,6 +2866,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func installSignalHandler() {
+        defer {
+            if reloadAskedDuringLaunch.exchange(false, ordering: .relaxed) {
+                kill(getpid(), SIGUSR2)
+            }
+        }
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         source.setEventHandler {
@@ -2920,7 +2938,7 @@ func printUsage() {
       clipboard clear  erase the clipboard history
       observations         what Lodestar has noticed about how you reach things
       observations engine  the fitted models behind it, working shown
-      observations clear   delete both records (--logbook or --health for one)
+      observations clear   delete both records (--habits or --health for one)
       health <grain>       the health record as JSON lines, for analysis (health schema)
       health export <dir>  the health record decrypted to plaintext files
       config-path      print the config file path
@@ -2935,9 +2953,6 @@ func printUsage() {
       layout undo|redo|flip|fill|index <n>
       breath <address>            restore; save/delete <address> also
       state                       what is on screen, as JSON, parked included
-      draft speak|edit|close|commit|state
-      draft type <text> · key <name> [--shift] · audio <file>
-                                  drive the draft; audio feeds a file in place of the mic
       transcribe <file> [--name <term>]…
                                   hear a file with dictation's ear and print the words;
                                   each --name is a term to lean toward
@@ -2997,9 +3012,21 @@ if cliArguments.contains("schema") {
     exit(0)
 }
 
+switch DestructiveCommand.verdict(on: Array(cliArguments)) {
+case .proceed:
+    break
+case .help:
+    Log.stdoutEnabled = true
+    printUsage()
+    exit(0)
+case let .refused(why):
+    print("✕ \(why). Nothing was changed")
+    exit(64)
+}
+
 if cliArguments.contains("observations") {
     runObservations(clear: cliArguments.contains("clear"),
-                    logbookOnly: cliArguments.contains("--logbook"),
+                    logbookOnly: cliArguments.contains("--logbook") || cliArguments.contains("--habits"),
                     healthOnly: cliArguments.contains("--health"),
                     engine: cliArguments.contains("engine"))
 }

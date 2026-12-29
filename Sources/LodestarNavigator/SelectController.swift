@@ -71,6 +71,7 @@ package final class SelectController {
     private var grounding = OCRSense.Grounding([])
     private var modeEnteredAt: ContinuousClock.Instant?
     private var typedInMode = 0
+    private var searchWasTyped = false
     private var committedOutcome: String?
     private var pointerOnWindow: Bool?
     private var frozen: CGImage?
@@ -138,7 +139,7 @@ package final class SelectController {
         let press: ClickPress
     }
 
-    private var lettersDrawnAt: AnyClock.Instant?
+    private(set) var lettersDrawnAt: AnyClock.Instant?
     private var lettersBeforeRescan: [String: CGRect] = [:]
     static let lettersLand: Duration = .milliseconds(150)
     private(set) var entryTargets: [HintTargets.Target] = []
@@ -379,7 +380,7 @@ package final class SelectController {
         pendingKeys = []
         guard core != nil else { return }
         for entry in queued {
-            if case .updated = core!.key(entry.key, shift: false, allowAutoAnchor: false) {
+            if case .updated = core!.key(entry.key, shift: entry.shift, allowAutoAnchor: false) {
                 typedInMode += 1
             }
         }
@@ -396,6 +397,7 @@ package final class SelectController {
         if door == .click {
             entryTyped = ""
             searching = true
+            searchWasTyped = true
         }
         guard core != nil else {
             for character in query where pendingKeys.count < 32 {
@@ -483,10 +485,11 @@ package final class SelectController {
             return takeBest(shift: shift)
         }
         heldReturn = nil
+        searchWasTyped = true
         let letter = key.count == 1 && key.first?.isLetter == true
         guard core != nil else {
-            if !shift || letter, !option, pendingKeys.count < 32, SelectCore.isSearchKey(key) {
-                pendingKeys.append((key: key, shift: false))
+            if !option, pendingKeys.count < 32, SelectCore.isSearchKey(key) {
+                pendingKeys.append((key: key, shift: shift && !letter))
                 if door == .click {
                     renderSearch()
                 }
@@ -888,6 +891,7 @@ package final class SelectController {
         if key == "/", !shift {
             entryTyped = ""
             searching = true
+            searchWasTyped = false
             renderSearch()
             return .pending
         }
@@ -900,12 +904,19 @@ package final class SelectController {
         return lettersDrawnAt.map { Ambient.current.clock.now >= $0.advanced(by: Self.lettersLand) } ?? true
     }
 
+    var queryForTesting: String? {
+        core?.query
+    }
+
     private func leaveSearch() {
         searching = false
         pendingKeys = []
         bestMatch = nil
         boundsGeneration += 1
         _ = core?.seed(query: "")
+        if searchWasTyped {
+            lettersDrawnAt = Ambient.current.clock.now
+        }
         renderEntry()
     }
 
@@ -963,7 +974,7 @@ package final class SelectController {
     }
 
     private func renderSearch() {
-        showPill(text: (pendingKeys.map { $0.key == "space" ? " " : $0.key }).joined())
+        showPill(text: pendingKeys.map { Keys.character(for: $0.key, shift: $0.shift) ?? $0.key }.joined())
         overlay.show(chips: [], anchor: [], over: windowFrame)
     }
 
@@ -977,7 +988,8 @@ package final class SelectController {
             entryTyped = ""
             committedOutcome = "entry"
             Log.info("select", ["outcome": "entry-fired", "press": press.rawValue])
-            OffTap.run { HintTargets.fire(target, press: press) }
+            let window = focusedFrame
+            OffTap.run { HintTargets.fire(target, within: window, press: press) }
             return .done
         case .partial:
             entryTyped = candidate
@@ -1265,7 +1277,7 @@ package final class SelectController {
             return
         }
         let span = gather(pieces)
-        if case .ocr = unit.geometry, commitToFocusedEditable(SelectCore.trimmedForCopy(span.text)) {
+        if case .ocr = unit.geometry, commitToFocusedEditable(SelectCore.trimmedForCopy(span.text), at: span.rects) {
             Log.info("select", ["outcome": "grounded-selected", "chars": only.range.length])
             committedOutcome = "grounded"
             if copyOnComplete {
@@ -1504,7 +1516,24 @@ package final class SelectController {
         return .done
     }
 
-    private func commitToFocusedEditable(_ text: String) -> Bool {
+    static func isPicked(_ picked: [CGRect], in field: CGRect, foundAt found: CGRect?) -> Bool {
+        guard !picked.isEmpty, picked.allSatisfy({ field.contains(CGPoint(x: $0.midX, y: $0.midY)) }) else { return false }
+        guard let found, found.width > 0, found.height > 0 else { return true }
+        return picked.contains { $0.insetBy(dx: -Grid.tight, dy: -Grid.tight).intersects(found) }
+    }
+
+    private static func bounds(of range: CFRange, in element: AXUIElement) -> CGRect? {
+        var range = range
+        guard let parameter = AXValueCreate(.cfRange, &range) else { return nil }
+        var out: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(
+            element, kAXBoundsForRangeParameterizedAttribute as CFString, parameter, &out,
+        ) == .success, let raw = out, CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
+        var rect = CGRect.zero
+        return AXValueGetValue(raw as! AXValue, .cgRect, &rect) ? rect : nil
+    }
+
+    private func commitToFocusedEditable(_ text: String, at picked: [CGRect]) -> Bool {
         guard !text.contains("\n"), focusedPid != 0 else { return false }
         let app = AXUIElementCreateApplication(focusedPid)
         guard let focused = AX.element(app, kAXFocusedUIElementAttribute) else { return false }
@@ -1524,7 +1553,10 @@ package final class SelectController {
         )
         guard next.location == NSNotFound else { return false }
         var cfRange = CFRange(location: first.location, length: first.length)
-        guard let boxed = AXValueCreate(.cfRange, &cfRange) else { return false }
+        guard let origin = AX.point(focused, kAXPositionAttribute), let size = AX.size(focused, kAXSizeAttribute),
+              Self.isPicked(picked, in: CGRect(origin: origin, size: size),
+                            foundAt: Self.bounds(of: cfRange, in: focused)),
+              let boxed = AXValueCreate(.cfRange, &cfRange) else { return false }
         return AXUIElementSetAttributeValue(
             focused, kAXSelectedTextRangeAttribute as CFString, boxed,
         ) == .success

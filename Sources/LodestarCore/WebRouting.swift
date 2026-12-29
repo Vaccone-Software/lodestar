@@ -83,7 +83,7 @@ public enum WebRouting {
         let lowered = input.lowercased()
         var best: String?
         for pattern in routes.keys {
-            guard lowered.contains(pattern.lowercased()) else { continue }
+            guard matches(pattern.lowercased(), in: lowered) else { continue }
             if let current = best,
                pattern.count < current.count || (pattern.count == current.count && pattern >= current)
             {
@@ -92,6 +92,41 @@ public enum WebRouting {
             best = pattern
         }
         return best
+    }
+
+    private static func matches(_ pattern: String, in input: String) -> Bool {
+        guard input.contains(pattern) else { return false }
+        let wanted = withoutScheme(pattern)
+        guard !wanted.hasPrefix("/"), wanted.split(separator: "/").first?.contains(".") == true else { return true }
+        let places = input.split(whereSeparator: \.isWhitespace).map(String.init).filter(isDomainLike)
+        return places.isEmpty || places.contains { isSite(wanted.drop { $0 == "." }, of: withoutScheme($0)) }
+    }
+
+    private static func isSite(_ site: Substring, of address: String) -> Bool {
+        let authorityEnd = address.firstIndex { "/?#".contains($0) } ?? address.endIndex
+        let place = address[..<authorityEnd].lastIndex(of: "@").map { address[address.index(after: $0)...] } ?? address[...]
+        let hostEnd = authorityEnd
+        var from = place.startIndex
+        while let found = place.range(of: site, range: from ..< place.endIndex), found.lowerBound < hostEnd {
+            let startsLabel = found.lowerBound == place.startIndex || place[place.index(before: found.lowerBound)] == "."
+            let cutsLabel = found.upperBound < hostEnd && isInLabel(place[found.upperBound]) && site.last.map(isInLabel) == true
+            if startsLabel, !cutsLabel {
+                return true
+            }
+            from = place.index(after: found.lowerBound)
+        }
+        return false
+    }
+
+    private static func isInLabel(_ character: Character) -> Bool {
+        character.isLetter || character.isNumber || character == "-"
+    }
+
+    private static func withoutScheme(_ text: String) -> String {
+        for scheme in ["https://", "http://"] where text.hasPrefix(scheme) {
+            return String(text.dropFirst(scheme.count))
+        }
+        return text
     }
 
     public static func searchURL(template: String, query: String) -> String {

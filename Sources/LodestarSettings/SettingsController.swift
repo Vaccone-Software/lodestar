@@ -675,8 +675,14 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
         else { return }
         switch row.control {
         case let .number(_, low, high, _):
-            let clamped = max(low, min(high, Int(field.integerValue)))
-            write(row.path, .int(clamped))
+            guard let typed = Self.number(from: field.stringValue) else {
+                NSSound.beep()
+                panel.makeFirstResponder(nil)
+                send(.browse)
+                render()
+                return
+            }
+            write(row.path, .int(max(low, min(high, typed))))
         case .text:
             write(row.path, .string(field.stringValue))
         default:
@@ -684,6 +690,21 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
         }
         panel.makeFirstResponder(nil)
         send(.browse)
+    }
+
+    static func number(from typed: String) -> Int? {
+        let text = typed.filter { !$0.isWhitespace && !"'’_".contains($0) }
+        if text.wholeMatch(of: #/-?\d{1,3}(?:,\d{3})+|-?\d{1,3}(?:\.\d{3})+/#) != nil {
+            return Int(text.filter { $0 != "," && $0 != "." })
+        }
+        return Int(text)
+    }
+
+    private func isTaken(_ kind: SettingsModel.TableKind, _ key: String, by entries: some Sequence<String>) -> Bool {
+        guard editing(kind) != key, entries.contains(where: { $0.lowercased() == key }) else { return false }
+        Log.info("settings", ["add": "\(kind)", "refused": "that name is already in the list"])
+        NSSound.beep()
+        return true
     }
 
     private func toggle(_ row: SettingsModel.Row, to on: Bool) {
@@ -2038,7 +2059,7 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
         case "links":
             let name = fieldText("links").lowercased()
             let url = fieldText("links.url")
-            guard !name.isEmpty, !url.isEmpty else { return }
+            guard !name.isEmpty, !url.isEmpty, !isTaken(.links, name, by: config.webLinks.map(\.name)) else { return }
             var profileKey: String?
             if let token = chosenToken("links.profile"), token != "inherit" {
                 profileKey = token
@@ -2053,7 +2074,8 @@ package final class SettingsController: NSObject, NSTextFieldDelegate {
             )
         case "routes":
             let pattern = fieldText("routes").lowercased()
-            guard !pattern.isEmpty, let profile = chosenToken("routes.profile") else { return }
+            guard !pattern.isEmpty, let profile = chosenToken("routes.profile"),
+                  !isTaken(.routes, pattern, by: config.webRoutes.keys) else { return }
             let original = editing(.routes)
             if inlineEdit != nil {
                 send(.browse)
@@ -2469,6 +2491,10 @@ extension SettingsController {
         openPage
     }
 
+    func editEntryForTesting(kind: SettingsModel.TableKind, key: String) {
+        beginInlineEdit(kind: kind, key: key)
+    }
+
     func removeEntryForTesting(kind: SettingsModel.TableKind, key: String) {
         removeEntry(kind: kind, key: key)
     }
@@ -2580,6 +2606,8 @@ final class ProfilePair: NSObject {
         fillProfiles()
     }
 
+    private var undetected: String?
+
     private var shelfIndex: Int? {
         let index = browserPopup.indexOfSelectedItem - (inherit ? 1 : 0)
         return shelves.indices.contains(index) ? index : nil
@@ -2600,6 +2628,9 @@ final class ProfilePair: NSObject {
     }
 
     var token: String? {
+        if let undetected, browserPopup.indexOfSelectedItem == browserPopup.numberOfItems - 1 {
+            return undetected
+        }
         guard let index = shelfIndex else { return inherit ? "inherit" : nil }
         let profiles = shelves[index].profiles
         guard profiles.indices.contains(profilePopup.indexOfSelectedItem) else { return nil }
@@ -2621,5 +2652,12 @@ final class ProfilePair: NSObject {
             profilePopup.selectItem(at: row)
             return
         }
+        if undetected != nil {
+            browserPopup.removeItem(at: browserPopup.numberOfItems - 1)
+        }
+        undetected = key
+        browserPopup.addItem(withTitle: "\(key) (not found)")
+        browserPopup.selectItem(at: browserPopup.numberOfItems - 1)
+        fillProfiles()
     }
 }

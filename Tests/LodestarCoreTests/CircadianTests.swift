@@ -143,4 +143,37 @@ final class CircadianTests: XCTestCase {
         XCTAssertNil(profile?.interdailyStability, "one day cannot say how alike the days are")
         XCTAssertNil(Circadian.profile(events: [], days: 30, now: monday, calendar: calendar))
     }
+
+    private func calendar(_ zone: String) throws -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: zone))
+        return calendar
+    }
+
+    func testABlockIsSharedAmongTheHoursItCovers() {
+        let start = monday.addingTimeInterval(9 * 3600 + 50 * 60)
+        let shares = Circadian.hourShares(from: start, span: 15 * 60, calendar: calendar)
+        XCTAssertEqual(shares.map { ($0.1 * 15).rounded() }, [10, 5], "ten minutes of nine and five of ten")
+        XCTAssertEqual(shares.map { calendar.component(.hour, from: $0.0) }, [9, 10])
+    }
+
+    func testTheHoursOfAZoneOffTheHourAreItsOwn() throws {
+        let kolkata = try calendar("Asia/Kolkata")
+        let start = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-11-09T04:20:00Z"))
+        let shares = Circadian.hourShares(from: start, span: 15 * 60, calendar: kolkata)
+        XCTAssertEqual(shares.map { kolkata.component(.hour, from: $0.0) }, [9, 10])
+    }
+
+    func testEachDayOfAYearHasItsOwnNumberWhereTheClocksChange() throws {
+        for zone in ["Europe/London", "America/New_York", "Asia/Tokyo", "Pacific/Auckland"] {
+            let calendar = try calendar(zone)
+            for hour in [5, 8, 12, 23] {
+                let first = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 1, day: 1, hour: hour)))
+                let ordinals = try (0 ..< 365).map {
+                    try Circadian.dayOrdinal(XCTUnwrap(calendar.date(byAdding: .day, value: $0, to: first)), calendar: calendar)
+                }
+                XCTAssertEqual(ordinals, Array(ordinals[0] ..< ordinals[0] + 365), "\(zone) at \(hour)")
+            }
+        }
+    }
 }

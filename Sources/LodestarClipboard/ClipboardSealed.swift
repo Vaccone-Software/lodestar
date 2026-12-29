@@ -208,6 +208,14 @@ public enum ClipboardOp: Codable, Equatable {
         try wire.encode(to: encoder)
     }
 
+    public func storages(of id: String) -> [String] {
+        switch self {
+        case let .front(entry), let .tail(entry), let .ordered(entry), let .set(entry), let .replace(_, entry):
+            entry.clip.id == id ? [entry.storage] : []
+        case .delete, .imported: []
+        }
+    }
+
     public var storages: [String] {
         switch self {
         case let .front(entry), let .tail(entry), let .ordered(entry), let .set(entry), let .replace(_, entry): [entry.storage]

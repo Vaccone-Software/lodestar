@@ -672,7 +672,7 @@ package final class HotkeyEngine {
 
         guard let key = named else {
             _ = select.ghostHandleKey(key: "", held: false, flags: event.flags)
-            return Unmanaged.passUnretained(event)
+            return readsUnnamedKey(keycode, event: event) ? nil : Unmanaged.passUnretained(event)
         }
         let keepFlags = keepReads(event.flags)
         let (physicallyHeld, _) = classify(event.flags)
@@ -778,6 +778,16 @@ package final class HotkeyEngine {
         }
         observeChain(effects, key: key, at: arrived)
         return verdict
+    }
+
+    private static let inputSourceKeycodes: Set<Int64> = [102, 104]
+
+    private func readsUnnamedKey(_ keycode: Int64, event: CGEvent) -> Bool {
+        guard !Self.inputSourceKeycodes.contains(keycode), event.flags.intersection([.maskCommand, .maskControl]).isEmpty, !event.flags.contains(.maskSecondaryFn) else { return false }
+        if draft.isOpen, !anyKeyBarVisible, core.isIdle {
+            return draft.handleUnnamedKey(keycode, shift: event.flags.contains(.maskShift), option: event.flags.contains(.maskAlternate))
+        }
+        return !core.isIdle
     }
 
     private static let doorKeysByOpening: [Opening: String] = [.click: ";", .scroll: "`", .select: "/", .layouts: "'"]

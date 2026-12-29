@@ -645,6 +645,14 @@ final class Stage {
         return swallowed
     }
 
+    @discardableResult
+    func pressKeycode(_ code: CGKeyCode, shift: Bool = false) -> Bool {
+        let flags: CGEventFlags = shift ? .maskShift : []
+        let swallowed = send(event(type: .keyDown, keycode: code, flags: flags, posted: false))
+        send(event(type: .keyUp, keycode: code, flags: flags, posted: false))
+        return swallowed
+    }
+
     func pressStamped(_ name: String, down: CGEventTimestamp, up: CGEventTimestamp) {
         let code = Self.keycode(name)
         let flags: CGEventFlags = lodeHeld ? Self.lodeFlags : []

@@ -99,6 +99,20 @@ final class WebRoutingTests: XCTestCase {
         XCTAssertEqual(WebRouting.route("https://mail.google.co.uk", routes: ["mail.google.": "work"]), "work")
     }
 
+    func testASavedLinkIsRoutedBySiteAndByNameAlike() {
+        let routes = ["x.com": "work", "films": "home"]
+        XCTAssertNil(WebRouting.route("nf netflix.com", routes: routes))
+        XCTAssertNil(WebRouting.route("nf https://www.netflix.com", routes: routes))
+        XCTAssertEqual(WebRouting.route("feed https://x.com/home", routes: routes), "work")
+        XCTAssertEqual(WebRouting.route("films netflix.com", routes: routes), "home")
+    }
+
+    func testAUserInTheAddressIsNotItsSiteAndAPatternStartingWithASlashIsAPath() {
+        XCTAssertEqual(WebRouting.route("https://bob@x.com/a", routes: ["x.com": "work"]), "work")
+        XCTAssertNil(WebRouting.route("https://x.com@example.org/a", routes: ["x.com": "work"]))
+        XCTAssertEqual(WebRouting.route("https://a.com/files/report.pdf", routes: ["/report.pdf": "work"]), "work")
+    }
+
     func testAPatternWithoutADotStillMatchesAnywhere() {
         XCTAssertEqual(WebRouting.route("https://example.com/acme/x", routes: ["acme": "work"]), "work")
         XCTAssertEqual(WebRouting.route("how to acme", routes: ["acme": "work"]), "work")

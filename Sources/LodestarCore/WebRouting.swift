@@ -97,10 +97,15 @@ public enum WebRouting {
     private static func matches(_ pattern: String, in input: String) -> Bool {
         guard input.contains(pattern) else { return false }
         let wanted = withoutScheme(pattern)
-        guard wanted.split(separator: "/").first?.contains(".") == true, isDomainLike(input) else { return true }
-        let place = withoutScheme(input.trimmingCharacters(in: .whitespaces))
-        let site = wanted.drop { $0 == "." }
-        let hostEnd = place.firstIndex { "/?#".contains($0) } ?? place.endIndex
+        guard !wanted.hasPrefix("/"), wanted.split(separator: "/").first?.contains(".") == true else { return true }
+        let places = input.split(whereSeparator: \.isWhitespace).map(String.init).filter(isDomainLike)
+        return places.isEmpty || places.contains { isSite(wanted.drop { $0 == "." }, of: withoutScheme($0)) }
+    }
+
+    private static func isSite(_ site: Substring, of address: String) -> Bool {
+        let authorityEnd = address.firstIndex { "/?#".contains($0) } ?? address.endIndex
+        let place = address[..<authorityEnd].lastIndex(of: "@").map { address[address.index(after: $0)...] } ?? address[...]
+        let hostEnd = authorityEnd
         var from = place.startIndex
         while let found = place.range(of: site, range: from ..< place.endIndex), found.lowerBound < hostEnd {
             let startsLabel = found.lowerBound == place.startIndex || place[place.index(before: found.lowerBound)] == "."

@@ -255,7 +255,7 @@ extension ConfigFile {
         Field("links", \.links, .lossyDictionary(of: linkSection), doc: "Named links.")
         Field("routes", \.routes,
               .lossyDictionary(of: .string(), valueDoc: "A profile as browser:name (brave:Work)."),
-              doc: "Substring pattern → profile; longest match wins.")
+              doc: "Pattern → profile; longest match wins. One with a dot matches whole names in the site, one without matches anywhere.")
         Field("search-url", \.searchURL, .string(), doc: "Search template; %s becomes the encoded query.")
     }
     .readingNullAsEmpty()

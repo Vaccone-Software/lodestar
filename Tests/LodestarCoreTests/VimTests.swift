@@ -237,7 +237,44 @@ final class VimTests: XCTestCase {
         vim = Vim()
         type("\u{1B}ve")
         vim.replaceKeepingCursor(0 ..< 19, with: "Fix the build and go", buffer: &buffer)
-        XCTAssertEqual(vim.selection(in: buffer).map(buffer.slice)?.hasPrefix("buil"), true)
+        XCTAssertEqual(vim.selection(in: buffer).map(buffer.slice), "build")
+    }
+
+    func testAnEmptyLineIsAWordToDeleteAndABlankParagraphKeepsItsNeighbours() {
+        for (text, cursor, keys, result) in [
+            ("a\n\nb", 2, "dw", "a\nb"), ("a\n\nb", 0, "d2w", "b"), ("a\n\n", 2, "dw", "a\n"), ("a\n\nb", 2, "cwx", "a\nx\nb"),
+            ("a\n\nb", 2, "cisx", "a\nx\nb"), ("a\n\nb", 2, "casx", "a\nx"),
+            ("a\n\nb", 0, "capx", "x\nb"), ("a\n\n", 0, "capx", "x"), ("a\n", 0, "cipx", "x\n"), ("\na\n", 0, "capx", "x\n"),
+        ] {
+            load(text, cursor: cursor)
+            vim = Vim()
+            type("\u{1B}")
+            buffer.setCursor(cursor)
+            type(keys.hasSuffix("x") ? String(keys.dropLast()) : keys)
+            if keys.hasSuffix("x") {
+                insert("x")
+            }
+            XCTAssertEqual(buffer.text, result, "\(keys) on \(text.debugDescription)")
+        }
+    }
+
+    func testACountedFindThatRunsOutDoesNothing() {
+        load("(x))", cursor: 2)
+        type("d2t)")
+        XCTAssertEqual(buffer.text, "(x))")
+        load("a.b.c", cursor: 0)
+        type("d3f.")
+        XCTAssertEqual(buffer.text, "a.b.c")
+        type("2f.")
+        XCTAssertEqual(buffer.cursor, 3)
+    }
+
+    func testCutTakesTheSelectionEvenWithAKeyPending() {
+        load("one two", cursor: 0)
+        type("vef")
+        vim.cutSelection(&buffer)
+        XCTAssertEqual(buffer.text, " two")
+        XCTAssertEqual(vim.mode, .normal)
     }
 
     func testChangeWordActsLikeChangeToEnd() {

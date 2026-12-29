@@ -208,10 +208,14 @@ public struct Vim {
     }
 
     private mutating func place(_ range: Range<Int>, with text: String, buffer: inout Draft.Buffer) {
+        let held = buffer.cursor
         let rewrite = buffer.rewrite(range, with: text)
-        if case .visual = mode {
-            visualAnchor = rewrite.moved(visualAnchor)
-        }
+        guard case .visual = mode else { return }
+        let first = rewrite.moved(min(visualAnchor, held))
+        let last = max(first, rewrite.moved(max(visualAnchor, held) + 1) - 1)
+        let anchorLeads = visualAnchor <= held
+        visualAnchor = anchorLeads ? first : last
+        buffer.setCursor(anchorLeads ? last : first)
     }
 
     @discardableResult
@@ -578,7 +582,7 @@ public struct Vim {
             let flipped: String = switch c {
             case "u": text.lowercased()
             case "U": text.uppercased()
-            default: text.map { $0.isUppercase ? $0.lowercased() : $0.uppercased() }.joined()
+            default: text.map { ch in ch.isUppercase ? ch.lowercased() : ch.uppercased() }.joined()
             }
             buffer.replace(range, with: flipped)
             buffer.setCursor(range.lowerBound)
@@ -628,7 +632,12 @@ public struct Vim {
             if turn > 0, case let .find(kind, c, _) = motion {
                 stepping = .find(kind, c)
             }
-            guard let step = resolve(stepping, from: cursor, buffer), step.index != cursor || target == nil else { break }
+            guard let step = resolve(stepping, from: cursor, buffer), step.index != cursor || target == nil else {
+                if case .find = motion {
+                    target = nil
+                }
+                break
+            }
             lastFrom = cursor
             cursor = step.index
             target = step
@@ -659,7 +668,8 @@ public struct Vim {
                 return operate(pending, .range(buffer.cursor ..< min(buffer.count, end + 1)), &buffer, pasteboard: pasteboard)
             }
             if case .wordForward = motion, landed.index > buffer.lineEnd(from: lastFrom) {
-                landed = Target(index: buffer.lineEnd(from: lastFrom))
+                let end = buffer.lineEnd(from: lastFrom)
+                landed = Target(index: end == lastFrom && pending == "d" ? end + 1 : end)
             }
             let span = span(from: buffer.cursor, to: landed, buffer)
             return operate(pending, span, &buffer, pasteboard: pasteboard)
@@ -954,7 +964,8 @@ public struct Vim {
         guard let range = textObject(c, inner: inner, buffer) else { clearPending(); return [] }
         if let pending = op {
             op = nil; opCount = nil; count = nil
-            let keepsLine = pending == "c" && c == "p" && !range.isEmpty && buffer.characters[range.upperBound - 1] == "\n"
+            let keepsLine = pending == "c" && "ps".contains(c) && !range.isEmpty
+                && buffer.characters[range.upperBound - 1] == "\n" && !takesTheLastLine(range, inner: inner, buffer)
             let taken = keepsLine ? range.lowerBound ..< range.upperBound - 1 : range
             return operate(pending, .range(taken), &buffer, pasteboard: pasteboard)
         }
@@ -964,6 +975,11 @@ public struct Vim {
             return []
         }
         return []
+    }
+
+    private func takesTheLastLine(_ range: Range<Int>, inner: Bool, _ buffer: Draft.Buffer) -> Bool {
+        guard range.upperBound == buffer.count else { return false }
+        return buffer.lineIsBlank(at: range.upperBound - 1) || (!inner && !buffer.lineIsBlank(at: buffer.cursor))
     }
 
     private func linesAlike(at place: Int, _ buffer: Draft.Buffer) -> Range<Int> {
@@ -1595,6 +1611,12 @@ public struct Vim {
         buffer.setCursor(range.lowerBound)
         clampNormal(&buffer)
         noteChange()
+    }
+
+    public mutating func cutSelection(_ buffer: inout Draft.Buffer) {
+        guard case .visual = mode else { return }
+        clearPending()
+        _ = key(.char("d"), buffer: &buffer, pasteboard: { nil })
     }
 
     private mutating func clearPending() {

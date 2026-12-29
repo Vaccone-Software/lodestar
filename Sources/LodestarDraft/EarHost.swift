@@ -45,14 +45,18 @@ package final class EarHost {
     private var named = ""
     private var suited: EarTier = .apple
 
-    package let cleanupDownload = EditorDownload(root: EditorModels.root)
+    package let cleanupDownload: EditorDownload
     package var editorFetching: () -> EditorManifest? = { nil }
     package var sharesEditor: (CleanupModel) -> Bool = { _ in false }
     package var prepareShared: () -> Void = {}
     package var cleanupChanged: () -> Void = {}
-    package var cleanupArrived: () -> Void = {}
+    package var cleanupSettled: () -> Void = {}
     package var fetchingCleanup: EditorManifest? {
-        cleanupDownload.model.flatMap { _ in suited.cleanup?.manifest }
+        guard case let .cleanup(model)? = cleanupDownload.model else { return nil }
+        if case .failed = cleanupDownload.state {
+            return nil
+        }
+        return model.manifest
     }
 
     package private(set) var draftModel: DraftModel?
@@ -81,8 +85,9 @@ package final class EarHost {
         cleanupDownload.fetch(.cleanup(model))
     }
 
-    package init(clock: AnyClock? = nil) {
+    package init(clock: AnyClock? = nil, cleanupDownload: EditorDownload = EditorDownload(root: EditorModels.root)) {
         self.clock = clock ?? Ambient.current.clock
+        self.cleanupDownload = cleanupDownload
         let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
         pressure.setEventHandler { [weak self, weak pressure] in
             guard let event = pressure?.data else { return }
@@ -111,7 +116,11 @@ package final class EarHost {
             Log.info("draft", ["intent model downloaded": model.rawValue])
             configure(named)
             cleanupChanged()
-            cleanupArrived()
+            cleanupSettled()
+        }
+        cleanupDownload.changed = { [weak self] in
+            guard let self, case .failed = self.cleanupDownload.state else { return }
+            cleanupSettled()
         }
     }
 

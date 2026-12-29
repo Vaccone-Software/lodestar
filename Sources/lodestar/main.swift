@@ -448,7 +448,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             pruneModels()
             settings.machineStateChanged()
         }
-        earHost.cleanupArrived = { [weak self] in
+        earHost.cleanupSettled = { [weak self] in
             guard let self else { return }
             applyEditor(config)
         }
@@ -2291,6 +2291,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if running, let manifest = EditorManifest.forEngine(engine), EditorModels.directory(for: engine) == nil {
             if earHost.fetchingCleanup?.folder != manifest.folder {
                 editorDownload.fetch(engine)
+            } else if editorDownload.engine != nil {
+                editorDownload.cancel()
             }
         } else if let fetching = editorDownload.engine {
             editorDownload.cancel(keepingPartial: !running && fetching == engine)

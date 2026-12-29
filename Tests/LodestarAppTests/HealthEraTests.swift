@@ -86,22 +86,47 @@ final class HealthEraTests: XCTestCase {
         health.setEnabled(false)
     }
 
-    func testKeysCountedBeforeAClearNeverReachTheNewRecord() {
+    func testKeysCountedBeforeANewRecordNeverReachIt() {
         let (health, observations) = world()
         health.setEnabled(true)
         let now = Date()
         for index in 0 ..< 50 {
             health.noteKey(backspace: false, at: now.addingTimeInterval(Double(index) * 0.1 - 60))
-            health.noteHold(0.09, at: now.addingTimeInterval(Double(index) * 0.1 - 60))
+            health.notePress(KeyPress(down: now.addingTimeInterval(Double(index) * 0.1 - 60), hold: 0.09, hand: .left,
+                                      kind: .letter, finger: .index))
         }
         health.drainForTesting()
         health.forgetBuffered()
-        observations.clearHealth()
         health.startOver()
         health.flush()
         Stage.pump()
         XCTAssertEqual(written(.pulse, in: observations).count, 0, "what the hand did before is gone with the rest")
         XCTAssertEqual(written(.window, in: observations).count, 0)
+        health.setEnabled(false)
+    }
+
+    func testAnEraReadBeforeAClearIsReadAgainAfterIt() {
+        let (health, observations) = world()
+        let gate = DispatchSemaphore(value: 0)
+        let reads = NSLock()
+        var count = 0
+        health.readSettings = {
+            if reads.withLock({ count += 1; return count }) == 1 {
+                _ = gate.wait(timeout: .now() + 20)
+            }
+            return InputSettings()
+        }
+        health.setEnabled(true)
+        health.forgetBuffered()
+        observations.clearHealth()
+        health.startOver()
+        gate.signal()
+        for _ in 0 ..< 3 {
+            health.drainErasForTesting()
+            Stage.pump()
+        }
+        XCTAssertEqual(reads.withLock { count }, 2)
+        XCTAssertEqual(written(.era, in: observations).count, 1, "the new record opens with one era")
         health.setEnabled(false)
     }
 }

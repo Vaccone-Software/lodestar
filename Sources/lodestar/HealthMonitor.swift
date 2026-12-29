@@ -212,6 +212,7 @@ final class HealthMonitor {
     private let lookup = DispatchQueue(label: "lodestar.health.lookup", qos: .utility)
     private let eraReads = DispatchQueue(label: "lodestar.health.era", qos: .utility)
     private var eraInFlight = false
+    private var eraOwed = false
     var readSettings: () -> InputSettings = Environment.inputSettings
 
     func setEnabled(_ on: Bool) {
@@ -238,13 +239,14 @@ final class HealthMonitor {
     }
 
     func startOver() {
-        eras.forget()
-        if enabled {
-            checkEra()
+        forgetCounts()
+        eraOwed = eraInFlight
+        if !eraOwed {
+            startEraOver()
         }
     }
 
-    func forgetBuffered() {
+    private func forgetCounts() {
         queue.sync {
             pulse = HealthPulse()
             clickPulse = ClickPulse()
@@ -263,6 +265,10 @@ final class HealthMonitor {
             pressureSamples = 0
             minutes = 0
         }
+    }
+
+    func forgetBuffered() {
+        forgetCounts()
         keys.discardBuffered()
         pointerStore.discardBuffered()
         keys.close()
@@ -898,6 +904,13 @@ final class HealthMonitor {
         observations?.healthWindow(event)
     }
 
+    private func startEraOver() {
+        eras.forget()
+        if enabled {
+            checkEra()
+        }
+    }
+
     private func checkEra() {
         guard !eraInFlight else { return }
         eraInFlight = true
@@ -920,6 +933,11 @@ final class HealthMonitor {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 eraInFlight = false
+                if eraOwed {
+                    eraOwed = false
+                    startEraOver()
+                    return
+                }
                 guard let event else { return }
                 Log.info("health: era", ["reason": event.era?.reason ?? "?", "version": info.appVersion])
                 observations?.era(event)

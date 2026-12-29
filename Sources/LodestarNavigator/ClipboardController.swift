@@ -596,6 +596,8 @@ package final class ClipboardController {
     func replaceText(of clip: Clipboard.Clip, with text: String) {
         if store.replace(clip, withText: text) != nil {
             flash("⌂ Saved to the card")
+        } else if store.isAnotherKeepsake(text, than: clip) {
+            flash("⌂ Another keepsake already holds that text\nBoth stay as they were")
         } else {
             flash("✕ The card could not be saved")
         }

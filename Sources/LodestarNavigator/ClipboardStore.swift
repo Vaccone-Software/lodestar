@@ -840,8 +840,8 @@ package final class ClipboardStore {
         let data = Data(text.utf8)
         let newID = Self.identity(for: data)
         guard newID != live.id else { return live }
-        if let keepsake = keepsake(newID, over: live) {
-            return keepsake
+        if let twin = keepsake(newID) {
+            return yield(live, to: twin)
         }
         let key = SealingKey.generate()
         let fresh = Ref(storage: ClipboardSealed.newStorage(), blobKey: Data(key.exportedForWrapping()))
@@ -876,10 +876,18 @@ package final class ClipboardStore {
         return now
     }
 
-    private func keepsake(_ id: String, over live: Clipboard.Clip) -> Clipboard.Clip? {
-        guard !live.isPinned, let twin = index.first(where: { $0.id == id && $0.isPinned }) else { return nil }
+    private func keepsake(_ id: String) -> Clipboard.Clip? {
+        index.first { $0.id == id && $0.isPinned }
+    }
+
+    private func yield(_ live: Clipboard.Clip, to twin: Clipboard.Clip) -> Clipboard.Clip? {
+        guard !live.isPinned else { return nil }
         delete(live.id)
         return twin
+    }
+
+    func isAnotherKeepsake(_ text: String, than clip: Clipboard.Clip) -> Bool {
+        keepsake(Self.identity(for: Data(text.utf8))).map { $0.id != clip.id } ?? false
     }
 
     @discardableResult
@@ -891,8 +899,8 @@ package final class ClipboardStore {
         guard !remaining.isEmpty, remaining.count < items.count else { return nil }
         let newID = Self.identity(for: Clipboard.identityData(of: remaining, kind: .file))
         guard newID != live.id else { return live }
-        if let keepsake = keepsake(newID, over: live) {
-            return keepsake
+        if let twin = keepsake(newID) {
+            return yield(live, to: twin)
         }
         let key = SealingKey.generate()
         let fresh = Ref(storage: ClipboardSealed.newStorage(), blobKey: Data(key.exportedForWrapping()))
@@ -959,6 +967,9 @@ package final class ClipboardStore {
         let data = Data(text.utf8)
         guard !data.isEmpty else { return nil }
         let newID = Self.identity(for: data)
+        if let kept = keepsake(newID) {
+            return kept
+        }
         let known = refs[newID]
         let key = known?.key ?? SealingKey.generate()
         let ref = known ?? Ref(storage: ClipboardSealed.newStorage(), blobKey: Data(key.exportedForWrapping()))

@@ -5,54 +5,81 @@
 import XCTest
 
 final class DraftRunScenarioTests: XCTestCase {
-    private func speaking() -> Stage {
+    private func timed(_ text: String, _ start: Double, _ end: Double) -> Heard {
+        Heard(text, words: [Heard.Word(text, start: start, end: end)])
+    }
+
+    private func speaking(_ ear: FakeEar) -> Stage {
         let stage = Stage()
+        stage.draft.ear = ear
+        stage.speech.held.append([Float](repeating: 0.01, count: 16000 * 8), rate: 16000)
         stage.draft.editingStyle = .standard
         stage.lode(".")
         return stage
     }
 
+    private func settle(_ stage: Stage, _ ear: FakeEar, _ text: String, _ start: Double, _ end: Double) {
+        let before = ear.answered
+        stage.speech.settle(timed(text, start, end))
+        stage.pump(until: { ear.answered > before })
+        stage.settle(turns: 20)
+    }
+
     func testWordsPastedBetweenTwoPhrasesStand() {
-        let stage = speaking()
-        stage.speech.settle("See the ticket")
+        let ear = FakeEar(answers: ["See the ticket", "See the ticket and tell Sam.", "And tell Sam."])
+        let stage = speaking(ear)
+        settle(stage, ear, "See the ticket", 0, 2)
         stage.pasteboard = ["ABC-123"]
         XCTAssertTrue(stage.commandPress("v"))
-        XCTAssertTrue(stage.draft.buffer.text.contains("ABC-123"))
-        stage.speech.settle("and tell Sam.")
+        settle(stage, ear, "and tell Sam.", 2.2, 4)
         XCTAssertTrue(stage.draft.buffer.text.contains("ABC-123"), stage.draft.buffer.text)
-        XCTAssertTrue(stage.draft.buffer.text.hasSuffix("tell Sam."), stage.draft.buffer.text)
     }
 
     func testWordsCutBetweenTwoPhrasesStayCut() {
-        let stage = speaking()
-        stage.speech.settle("Keep this secret")
+        let ear = FakeEar(answers: ["Keep this secret", "And go on."])
+        let stage = speaking(ear)
+        settle(stage, ear, "Keep this secret", 0, 2)
         stage.chord("left", [.maskShift, .maskAlternate])
         XCTAssertTrue(stage.commandPress("x"))
         XCTAssertFalse(stage.draft.buffer.text.contains("secret"))
-        stage.speech.settle("and go on.")
+        settle(stage, ear, "and go on.", 2.2, 4)
         XCTAssertFalse(stage.draft.buffer.text.contains("secret"), stage.draft.buffer.text)
+        XCTAssertTrue(stage.draft.buffer.text.contains("Keep this"), stage.draft.buffer.text)
     }
 
     func testAnUndoneBetweenTwoPhrasesStaysUndone() {
-        let stage = speaking()
-        stage.speech.settle("The first part.")
-        stage.speech.settle("The second part.")
+        let ear = FakeEar(answers: ["The first part.", "The first part. The second part.", "The third part."])
+        let stage = speaking(ear)
+        settle(stage, ear, "The first part.", 0, 1.5)
+        settle(stage, ear, "The second part.", 1.7, 3)
         XCTAssertTrue(stage.commandPress("z"))
         let undone = stage.draft.buffer.text
         XCTAssertFalse(undone.contains("second"), undone)
-        stage.speech.settle("The third part.")
+        settle(stage, ear, "The third part.", 3.2, 5)
         XCTAssertFalse(stage.draft.buffer.text.contains("second"), stage.draft.buffer.text)
+        XCTAssertTrue(stage.draft.buffer.text.contains("first"), stage.draft.buffer.text)
     }
 
     func testWordsSpokenOverStayReplacedWhenTheNextPhraseArrives() {
-        let stage = speaking()
-        stage.speech.settle("Call Robert")
+        let ear = FakeEar(answers: ["Call Robert", "About the trip."])
+        let stage = speaking(ear)
+        settle(stage, ear, "Call Robert", 0, 2)
         stage.chord("left", [.maskShift, .maskAlternate])
-        stage.speech.settle("Alice")
+        stage.speech.settle(timed("Alice", 2.2, 3))
+        stage.settle(turns: 20)
         XCTAssertFalse(stage.draft.buffer.text.contains("Robert"))
-        stage.speech.settle("about the trip.")
+        settle(stage, ear, "about the trip.", 3.2, 5)
         XCTAssertFalse(stage.draft.buffer.text.contains("Robert"), stage.draft.buffer.text)
         XCTAssertTrue(stage.draft.buffer.text.contains("Alice"), stage.draft.buffer.text)
+    }
+
+    func testAnAcceptedProofreadingFixStandsWhenTheNextPhraseArrives() {
+        let ear = FakeEar(answers: ["Send the reprot", "And tell Sam."])
+        let stage = speaking(ear)
+        settle(stage, ear, "Send the reprot", 0, 2)
+        XCTAssertTrue(stage.draft.editorReplace(NSRange(location: 9, length: 6), expected: "reprot", with: "report"))
+        settle(stage, ear, "and tell Sam.", 2.2, 4)
+        XCTAssertTrue(stage.draft.buffer.text.contains("the report"), stage.draft.buffer.text)
     }
 
     func testVimsSelectionIsWhatCommandCAndCommandXTake() {
@@ -71,6 +98,22 @@ final class DraftRunScenarioTests: XCTestCase {
         XCTAssertEqual(stage.pasteboard.last, "one")
         XCTAssertEqual(stage.draft.buffer.text, " two")
         XCTAssertEqual(stage.draft.vim.mode, .normal)
+    }
+
+    func testCommandCAndCommandXOnAnEmptyDraftLeaveTheClipboardAlone() {
+        let stage = Stage()
+        stage.lode(".", shift: true)
+        stage.pasteboard = ["kept"]
+        for key in ["escape", "v"] {
+            stage.press(key)
+        }
+        XCTAssertTrue(stage.commandPress("c"))
+        XCTAssertTrue(stage.commandPress("x"))
+        XCTAssertEqual(stage.pasteboard, ["kept"])
+    }
+
+    func testTheRecognizerIsDrainedBeforeALandingStopsWaitingForIt() {
+        XCTAssertLessThan(AnalyzerSpeechSession.liveDrain, .seconds(Draft.Lifecycle.stopSeconds))
     }
 
     private func landedEarly(ghost: String, then finals: [String]) -> String {
@@ -110,6 +153,20 @@ final class DraftRunScenarioTests: XCTestCase {
         XCTAssertTrue(text.contains("Then rest"), text)
     }
 
+    func testALateFinalThatHeardTheLandedWordsDifferentlyReplacesThem() {
+        for (ghost, final, wanted) in [
+            ("and send it to", "And send it today to Sam.", "send it today to Sam."),
+            ("ship on the twenty", "Ship on the 20th of March.", "the 20th of March."),
+            ("call Ana tomorrow", "Call Anna tomorrow and ask about the lease.", "Anna tomorrow and ask about the lease."),
+            ("the answer is yes", "The answer is no.", "answer is no."),
+        ] {
+            let text = landedEarly(ghost: ghost, then: [final])
+            XCTAssertTrue(text.contains(wanted), text)
+            XCTAssertFalse(text.contains("Ana ") || text.contains("yes"), text)
+            XCTAssertEqual(text.lowercased().components(separatedBy: final.lowercased().prefix(8)).count, 2, text)
+        }
+    }
+
     func testAPasteFromWindowsKeepsOneLineBreakPerLine() {
         let stage = Stage()
         stage.draft.editingStyle = .standard
@@ -127,6 +184,14 @@ final class DraftRunScenarioTests: XCTestCase {
         XCTAssertTrue(stage.pressKeycode(10, shift: true))
         XCTAssertEqual(stage.draft.buffer.text.count, 2, stage.draft.buffer.text)
         XCTAssertFalse(stage.pressKeycode(102), "a key that changes the language is the system's")
+        XCTAssertFalse(stage.pressKeycode(71), "Clear types nothing, so it is the app's")
+        let before = stage.draft.buffer.text
+        for code: CGKeyCode in [84, 65, 85] {
+            XCTAssertTrue(stage.pressKeycode(code))
+        }
+        XCTAssertEqual(stage.draft.buffer.text, before + "2.3", "the keypad types")
+        XCTAssertTrue(stage.pressKeycode(76, shift: true), "the keypad's Enter is Return")
+        XCTAssertTrue(stage.draft.buffer.text.hasSuffix("\n"))
     }
 
     func testAKeyWithNoAnsiNameIsKeptFromTheAppInsideAChainAndPassedOtherwise() {

@@ -45,13 +45,62 @@ public extension Draft {
             return Heard(rest, words: words)
         }
 
-        public static func stillOwed(of landed: String, after heard: Heard) -> String? {
-            func spoken(_ text: String) -> [Substring] {
-                text.split(whereSeparator: \.isWhitespace).filter { !normalized($0).isEmpty }
+        public static func stillOwed(of landed: String, after heard: Heard) -> String {
+            let landed = spoken(SpokenNumbers.written(landed))
+            return landed.dropFirst(covered(of: landed, by: spoken(SpokenNumbers.written(heard.text)))).joined(separator: " ")
+        }
+
+        public static func added(by heard: Heard, to landed: String) -> Heard? {
+            guard stillOwed(of: landed, after: heard).isEmpty else { return nil }
+            let words = spoken(heard.text)
+            let known = covered(of: words, by: spoken(landed))
+            return known == 0 ? heard : remainder(of: heard, after: words.prefix(known).joined(separator: " "))
+        }
+
+        private static func spoken(_ text: String) -> [Substring] {
+            text.split(whereSeparator: \.isWhitespace).filter { !normalized($0).isEmpty }
+        }
+
+        private static let heardAsOne = 0.34
+
+        private static func covered(of words: [Substring], by others: [Substring]) -> Int {
+            let words = words.map(normalized), others = others.map(normalized)
+            var table = Array(repeating: Array(repeating: Double.infinity, count: others.count + 1), count: words.count + 1)
+            table[0][0] = 0
+            for row in table.indices {
+                for column in table[row].indices {
+                    let here = table[row][column]
+                    for (rows, columns) in [(1, 0), (0, 1), (1, 1), (2, 1), (1, 2)]
+                        where row + rows <= words.count && column + columns <= others.count
+                    {
+                        let cost = rows * columns == 0 ? 1 : difference(words[row ..< row + rows].joined(),
+                                                                        others[column ..< column + columns].joined())
+                        guard rows * columns != 2 || cost < heardAsOne else { continue }
+                        let reached = here + cost
+                        if reached < table[row + rows][column + columns] {
+                            table[row + rows][column + columns] = reached
+                        }
+                    }
+                }
             }
-            let landed = spoken(landed), heard = spoken(heard.text)
-            guard heard.count <= landed.count, zip(landed, heard).allSatisfy({ normalized($0) == normalized($1) }) else { return nil }
-            return landed.dropFirst(heard.count).joined(separator: " ")
+            let ends = table.map { $0[others.count] }
+            let least = ends.min() ?? 0
+            return ends.lastIndex { $0 <= least + 0.001 } ?? 0
+        }
+
+        private static func difference(_ one: String, _ other: String) -> Double {
+            let one = Array(one), other = Array(other)
+            var row = Array(0 ... other.count)
+            for character in one {
+                var diagonal = row[0]
+                row[0] += 1
+                for column in other.indices {
+                    let step = min(row[column + 1] + 1, row[column] + 1, diagonal + (other[column] == character ? 0 : 1))
+                    diagonal = row[column + 1]
+                    row[column + 1] = step
+                }
+            }
+            return Double(row[other.count]) / Double(max(one.count, other.count, 1))
         }
 
         public static func end(of range: Range<Int>, was before: [Character], now after: [Character]) -> Int {

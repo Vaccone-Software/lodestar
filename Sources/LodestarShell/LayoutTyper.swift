@@ -17,7 +17,24 @@ package final class LayoutTyper {
         dead = 0
     }
 
-    package func type(keycode: Int64, shift: Bool, option: Bool) -> String? {
+    package func types(keycode: Int64, shift: Bool, option: Bool) -> Bool {
+        guard let (text, next) = translate(keycode: keycode, shift: shift, option: option) else { return false }
+        return text.isEmpty ? next != 0 : !Self.isControl(text)
+    }
+
+    package func type(keycode: Int64, shift: Bool, option: Bool, named: Bool = true) -> String? {
+        guard let (text, next) = translate(keycode: keycode, shift: shift, option: option) else { return nil }
+        let startsDead = next != 0 && text.isEmpty
+        guard option || !named || dead != 0 || startsDead else { return nil }
+        dead = next
+        return Self.isControl(text) ? "" : text
+    }
+
+    private static func isControl(_ text: String) -> Bool {
+        text.unicodeScalars.contains { $0.properties.generalCategory == .control }
+    }
+
+    private func translate(keycode: Int64, shift: Bool, option: Bool) -> (text: String, dead: UInt32)? {
         guard let data = source() else { return nil }
         var next = dead
         let text = data.withUnsafeBytes { bytes -> String? in
@@ -37,14 +54,7 @@ package final class LayoutTyper {
             guard status == noErr else { return nil }
             return String(utf16CodeUnits: chars, count: length)
         }
-        guard let text else { return nil }
-        if !text.isEmpty {
-            next = 0
-        }
-        let startsDead = next != 0 && text.isEmpty
-        guard option || dead != 0 || startsDead else { return nil }
-        dead = next
-        return text.unicodeScalars.contains { $0.properties.generalCategory == .control } ? "" : text
+        return text.map { ($0, $0.isEmpty ? next : 0) }
     }
 
     static func currentLayout() -> Data? {

@@ -785,9 +785,7 @@ package final class HotkeyEngine {
     private func readsUnnamedKey(_ keycode: Int64, event: CGEvent) -> Bool {
         guard !Self.inputSourceKeycodes.contains(keycode), event.flags.intersection([.maskCommand, .maskControl]).isEmpty, !event.flags.contains(.maskSecondaryFn) else { return false }
         if draft.isOpen, !anyKeyBarVisible, core.isIdle {
-            _ = draft.handleKey("", shift: event.flags.contains(.maskShift), command: false,
-                                option: event.flags.contains(.maskAlternate), control: false, keycode: keycode)
-            return true
+            return draft.handleUnnamedKey(keycode, shift: event.flags.contains(.maskShift), option: event.flags.contains(.maskAlternate))
         }
         return !core.isIdle
     }

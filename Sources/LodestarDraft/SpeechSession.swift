@@ -188,6 +188,7 @@ package protocol SpeechSession: AnyObject {
 }
 
 package final class AnalyzerSpeechSession: SpeechSession {
+    static let liveDrain: Duration = .milliseconds(1800)
     fileprivate var box: Any?
     private let microphone = AudioInput()
     private let bridge = BridgeMic()
@@ -1063,7 +1064,6 @@ private actor AnalyzerBox {
     private var transcriber: SpeechTranscriber?
     private var continuation: AsyncStream<AnalyzerInput>.Continuation?
     private var liveContinuation: AsyncStream<[Float]>.Continuation?
-    static let liveDrain: Duration = .milliseconds(1800)
     static let analyzerDrain: Duration = .milliseconds(500)
     private var results: Task<Void, Never>?
     private var feed: AudioFeed?
@@ -1448,7 +1448,7 @@ private actor AnalyzerBox {
         continuation = nil
         liveContinuation?.finish()
         liveContinuation = nil
-        let drain = analyzer == nil ? Self.liveDrain : Self.analyzerDrain
+        let drain = analyzer == nil ? AnalyzerSpeechSession.liveDrain : Self.analyzerDrain
         if let analyzer {
             let finished: Bool
             do {

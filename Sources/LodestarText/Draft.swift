@@ -21,6 +21,52 @@ public enum Draft {
         case typed, spoken
     }
 
+    public static func lines(_ text: String) -> [Character] {
+        text.map { $0 == "\r\n" || $0 == "\r" ? "\n" : $0 }
+    }
+
+    public struct Rewrite: Equatable, Sendable {
+        private let range: Range<Int>
+        private let was: [Character]
+        private let now: [Character]
+
+        public init(_ range: Range<Int>, was: [Character], now: [Character]) {
+            self.range = range
+            self.was = was
+            self.now = now
+        }
+
+        public func moved(_ index: Int) -> Int {
+            if index <= range.lowerBound {
+                return index
+            }
+            if index >= range.upperBound {
+                return index + now.count - was.count
+            }
+            let inside = index - range.lowerBound
+            let head = zip(was, now).prefix { $0 == $1 }.count
+            if inside <= head {
+                return index
+            }
+            let tail = min(zip(was.reversed(), now.reversed()).prefix { $0 == $1 }.count, min(was.count, now.count) - head)
+            if inside >= was.count - tail {
+                return index + now.count - was.count
+            }
+            let old = Self.words(was), new = Self.words(now)
+            guard old.count == new.count, let word = old.lastIndex(where: { $0.lowerBound <= inside }) else {
+                return range.lowerBound + now.count - tail
+            }
+            if inside >= old[word].upperBound {
+                return range.lowerBound + min(now.count, new[word].upperBound + inside - old[word].upperBound)
+            }
+            return range.lowerBound + min(new[word].upperBound, new[word].lowerBound + inside - old[word].lowerBound)
+        }
+
+        private static func words(_ characters: [Character]) -> [Range<Int>] {
+            characters.indices.split { characters[$0].isWhitespace }.map { $0.startIndex ..< $0.endIndex }
+        }
+    }
+
     public struct Buffer: Equatable, Sendable {
         public private(set) var characters: [Character] = []
         public private(set) var cursor: Int = 0
@@ -31,7 +77,7 @@ public enum Draft {
         public init() {}
 
         public init(text: String, cursor: Int? = nil) {
-            characters = Array(text)
+            characters = Draft.lines(text)
             self.cursor = min(max(cursor ?? characters.count, 0), characters.count)
         }
 
@@ -56,7 +102,7 @@ public enum Draft {
         public mutating func type(_ typed: String, joining: Bool = false) -> String {
             guard !typed.isEmpty else { return "" }
             deleteSelection()
-            var text = typed
+            var text = String(Draft.lines(typed))
             if joining, lastGrain == .spoken, !(typed.first?.isWhitespace ?? true) {
                 text = Draft.separator(after: characters[..<cursor], before: typed) + typed
             }
@@ -354,11 +400,22 @@ public enum Draft {
         public mutating func replace(_ range: Range<Int>, with text: String) {
             let lower = max(0, min(range.lowerBound, characters.count))
             let upper = max(lower, min(range.upperBound, characters.count))
-            let incoming = Array(text)
+            let incoming = Draft.lines(text)
             characters.replaceSubrange(lower ..< upper, with: incoming)
             cursor = lower + incoming.count
             anchor = nil
             lastGrain = .typed
+        }
+
+        @discardableResult
+        public mutating func rewrite(_ range: Range<Int>, with text: String) -> Rewrite {
+            let target = min(max(0, range.lowerBound), count) ..< min(max(0, range.upperBound), count)
+            let rewrite = Rewrite(target, was: Array(characters[target]), now: Draft.lines(text))
+            let held = (cursor: rewrite.moved(cursor), anchor: anchor.map(rewrite.moved))
+            replace(target, with: text)
+            setCursor(held.cursor)
+            anchor = held.anchor
+            return rewrite
         }
 
         public mutating func setCursor(_ index: Int) {

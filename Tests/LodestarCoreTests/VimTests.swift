@@ -114,6 +114,132 @@ final class VimTests: XCTestCase {
         XCTAssertEqual(buffer.text, "first\nthird\nthird")
     }
 
+    func testAVisualTildeKeepsLettersThatGrow() {
+        load("straße ﬁn")
+        type("v$~")
+        XCTAssertEqual(buffer.text, "STRASSE FIN")
+    }
+
+    func testPastingLinesOverLinesAddsNoBlankLine() {
+        load("one\ntwo\nthree")
+        type("yyjVp")
+        XCTAssertEqual(buffer.text, "one\none\nthree")
+    }
+
+    func testPastingOnAnEmptyLineStaysOnIt() {
+        load("a\n\nb", cursor: 2)
+        board = "X"
+        type("p")
+        XCTAssertEqual(buffer.text, "a\nX\nb")
+    }
+
+    func testChangingAParagraphKeepsTheBlankLineAfterIt() {
+        load("a\n\nb\n\nc", cursor: 3)
+        type("cip")
+        insert("X")
+        XCTAssertEqual(buffer.text, "a\n\nX\n\nc")
+    }
+
+    func testDeletingAParagraphOnABlankLineTakesOnlyTheBlankLines() {
+        load("para one\n\n\npara two", cursor: 9)
+        type("dip")
+        XCTAssertEqual(buffer.text, "para one\npara two")
+        load("para one\n\npara two\n\nend", cursor: 9)
+        type("dap")
+        XCTAssertEqual(buffer.text, "para one\n\nend", "around a blank line is the blank line and the paragraph after it")
+    }
+
+    func testYankingALinesLastWordIsNotALine() {
+        load("a foo\nbar", cursor: 2)
+        type("yw")
+        XCTAssertEqual(yanks, ["foo"])
+        load("a\n\nb", cursor: 2)
+        type("yw")
+        XCTAssertEqual(yanks, ["foo"], "an empty line leaves the clipboard alone")
+    }
+
+    func testTillTheNextCharacterStopsThere() {
+        load("f(a) g(b)", cursor: 2)
+        type("dt)")
+        XCTAssertEqual(buffer.text, "f() g(b)")
+        load("f(a) g(b)", cursor: 2)
+        type("d2t)")
+        XCTAssertEqual(buffer.text, "f()", "a count goes on to the next one")
+        load("say \"x\" and \"y\"", cursor: 5)
+        type("ct\"")
+        insert("z")
+        XCTAssertEqual(buffer.text, "say \"z\" and \"y\"")
+        load("(a) b", cursor: 1)
+        type("dT(")
+        XCTAssertEqual(buffer.text, "(a) b")
+    }
+
+    func testDeletingWordsAcrossALineEndGoesOnToTheNextLine() {
+        load("a b\nc d", cursor: 2)
+        type("d2w")
+        XCTAssertEqual(buffer.text, "a d")
+        load("a b\nc d", cursor: 0)
+        type("d2w")
+        XCTAssertEqual(buffer.text, "\nc d", "the last word of a line leaves the line's end")
+    }
+
+    func testACountBeforeGGIsALine() {
+        load("a\nb\nc")
+        type("2gg")
+        XCTAssertEqual(buffer.cursor, 2)
+        type("gg")
+        XCTAssertEqual(buffer.cursor, 0)
+    }
+
+    func testASpellingMotionAfterAnOperatorLeavesNothingArmed() {
+        load("one two three")
+        vim.spellMarks = [4 ..< 7]
+        type("d]s")
+        XCTAssertFalse(vim.isPending)
+        type("w")
+        XCTAssertEqual(buffer.text, "one two three")
+    }
+
+    func testASentenceStaysInsideItsParagraph() {
+        load("first line\n\nsecond line\n\nthird", cursor: 14)
+        type("dis")
+        XCTAssertEqual(buffer.text, "first line\n\n\n\nthird")
+    }
+
+    func testWindowsLineEndingsAreLines() {
+        load("one\r\ntwo\r\nthree")
+        type("dd")
+        XCTAssertEqual(buffer.text, "two\nthree")
+        board = "a\r\nb"
+        type("P")
+        XCTAssertEqual(buffer.text, "a\nbtwo\nthree")
+    }
+
+    func testARewriteKeepsTheCaretOnItsWord() {
+        load("Ask clone code to fix this", cursor: 14)
+        vim.replaceKeepingCursor(0 ..< 26, with: "Ask Claude Code to fix this", buffer: &buffer)
+        XCTAssertEqual(buffer.cursor, 15, "still at the end of code")
+        load("Ship the bill now", cursor: 9)
+        vim.replaceKeepingCursor(0 ..< 17, with: "Ship the build now", buffer: &buffer)
+        XCTAssertEqual(buffer.cursor, 9)
+        load("one two", cursor: 7)
+        vim.replaceKeepingCursor(0 ..< 7, with: "one two.", buffer: &buffer)
+        XCTAssertEqual(buffer.cursor, 8, "at the end stays at the end")
+    }
+
+    func testARewriteKeepsTheSelection() {
+        load("Fix the bill and go", cursor: 13)
+        buffer.select(anchor: 8, cursor: 12)
+        vim.startInsert()
+        vim.replaceKeepingCursor(0 ..< 19, with: "Fix the build and go", buffer: &buffer)
+        XCTAssertEqual(buffer.selection.map(buffer.slice), "build")
+        load("Fix the bill and go", cursor: 8)
+        vim = Vim()
+        type("\u{1B}ve")
+        vim.replaceKeepingCursor(0 ..< 19, with: "Fix the build and go", buffer: &buffer)
+        XCTAssertEqual(vim.selection(in: buffer).map(buffer.slice)?.hasPrefix("buil"), true)
+    }
+
     func testChangeWordActsLikeChangeToEnd() {
         load("hello world")
         type("cw")

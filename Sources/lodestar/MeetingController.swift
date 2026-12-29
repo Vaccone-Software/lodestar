@@ -273,6 +273,10 @@ final class MeetingController: NSObject {
 
     lazy var fetching: (Date) -> [Meetings.Occurrence] = { [store] now in Self.fetch(from: store, around: now) }
 
+    static func isHeld(allDay: Bool, status: EKEventStatus) -> Bool {
+        !allDay && status != .canceled
+    }
+
     private static func fetch(from store: EKEventStore, around now: Date) -> [Meetings.Occurrence] {
         let predicate = store.predicateForEvents(
             withStart: now.addingTimeInterval(-12 * 3600),
@@ -280,7 +284,7 @@ final class MeetingController: NSObject {
         )
         return store.events(matching: predicate)
             .compactMap { event in
-                guard !event.isAllDay, event.status != .canceled else { return nil }
+                guard isHeld(allDay: event.isAllDay, status: event.status) else { return nil }
                 if let me = event.attendees?.first(where: { $0.isCurrentUser }),
                    me.participantStatus == .declined
                 {

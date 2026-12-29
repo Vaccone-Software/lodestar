@@ -99,6 +99,10 @@ final class ControlVerbTests: XCTestCase {
         XCTAssertNotNil(failure("breath"))
         XCTAssertNotNil(failure("breath", "save"))
         XCTAssertNotNil(failure("breath", "delete"))
+        for option in ["--help", "--dry-run", "-h"] {
+            XCTAssertNotNil(failure("breath", "delete", "ab", option), "\(option) deletes nothing")
+            XCTAssertNotNil(failure("breath", "save", "ab", option), "\(option) writes over nothing")
+        }
     }
 
     func testAddressSpellingsAgree() {

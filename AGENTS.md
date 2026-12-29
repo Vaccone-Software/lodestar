@@ -112,6 +112,10 @@ rather than finished.
 
 ## The draft, by verb
 
+These verbs answer only in a development build, or in one started with
+`LODESTAR_CONTROL_DRAFT=1`: they open the microphone and read what was
+said, which no other program on the Mac should get by asking.
+
 `lodestar draft speak` and `lodestar draft edit` open the draft through
 its two doors, exactly as `lode .` and `lode ⇧.` do; `draft close` keeps
 the text on the pasteboard and closes; `draft commit` is `⏎`; `draft

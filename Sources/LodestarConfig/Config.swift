@@ -163,7 +163,25 @@ public struct Config {
         return (loaded.config, loaded.problems)
     }
 
-    public static func loadSnapshot(from source: URL = Config.file, reload: Bool = true)
+    public static let lastGoodFile = Paths.data.appendingPathComponent("config-last-good.json")
+
+    private static func keepLastGood(_ source: URL, at kept: URL) {
+        guard let current = try? Data(contentsOf: source), decoded(current) != nil,
+              (try? Data(contentsOf: kept)) != current,
+              FileManager.default.fileExists(atPath: kept.deletingLastPathComponent().path) else { return }
+        Log.attempt("config: could not keep a copy of the last good file") {
+            try PrivateFile.write(current, to: kept, atomically: true)
+        }
+    }
+
+    private static func decoded(_ data: Data) -> ConfigFile? {
+        guard let text = String(data: data, encoding: .utf8), var root = try? Json.parse(text) else { return nil }
+        root.removeValue(forKey: "$schema")
+        root.removeValue(forKey: "version")
+        return ConfigStore.schema.decode(ConfigStore.json(root), options: .lenient).value
+    }
+
+    public static func loadSnapshot(from source: URL = Config.file, reload: Bool = true, lastGood: URL? = nil)
         -> (config: Config, problems: [String], snapshot: ConfigStore.Snapshot?)
     {
         var problems: [String] = []
@@ -188,15 +206,27 @@ public struct Config {
             Log.attempt("config: could not read the file") { try store.reload() }
         }
         let problem = store.fileProblem
-        let value = store.value
+        let kept = lastGood ?? (source == Config.file ? lastGoodFile : nil)
+        var value = store.value
+        var standing = store.source == .file
         let issues = store.issues
         if let problem {
-            problems.append(ConfigStore.sentence(for: problem, file: name,
-                                                 keepingLastGood: store.source == .file))
+            if !standing, let kept, let data = try? Data(contentsOf: kept), let file = decoded(data) {
+                value = file
+                standing = true
+            }
+            problems.append(ConfigStore.sentence(for: problem, file: name, keepingLastGood: standing))
+        } else if let kept {
+            keepLastGood(source, at: kept)
         }
         problems.append(contentsOf: ConfigStore.repeatedKeys(in: issues, file: name))
         problems.append(contentsOf: ConfigFile.sentences(issues))
-        return (build(from: value, problems: &problems), problems,
+        var config = build(from: value, problems: &problems)
+        if problem != nil, !standing {
+            config.clipboardEnabled = false
+            config.dailyCount = false
+        }
+        return (config, problems,
                 ConfigStore.Snapshot(value: value, problem: problem))
     }
 

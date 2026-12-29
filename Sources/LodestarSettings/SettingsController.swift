@@ -2491,6 +2491,10 @@ extension SettingsController {
         openPage
     }
 
+    func editEntryForTesting(kind: SettingsModel.TableKind, key: String) {
+        beginInlineEdit(kind: kind, key: key)
+    }
+
     func removeEntryForTesting(kind: SettingsModel.TableKind, key: String) {
         removeEntry(kind: kind, key: key)
     }

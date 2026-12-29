@@ -38,6 +38,27 @@ final class SettingsEntriesTests: XCTestCase {
         XCTAssertEqual(adding("links", ["links": "post", "links.url": "https://other.example.com"], config: config).count, 1)
     }
 
+    func testSavingARouteWhoseProfileIsNotOnThisMacKeepsTheProfile() {
+        var written: [ConfigValue] = []
+        let settings = SettingsController.preview(-1)
+        settings.applyEntries = { _, sets in
+            written += sets.map(\.1)
+            return nil
+        }
+        var config = Config()
+        config.webRoutes = ["example.com": "chrome:Old Job", "taken.com": "brave:Work"]
+        settings.config = config
+        settings.renderForTesting(place: SettingsModel.placeIndex("Routing"))
+        settings.editEntryForTesting(kind: .routes, key: "example.com")
+        (settings.addInputForTesting("routes") as? NSTextField)?.stringValue = "taken.com"
+        settings.addForTesting("routes")
+        XCTAssertEqual(written, [], "a rename onto another rule writes over nothing")
+        (settings.addInputForTesting("routes") as? NSTextField)?.stringValue = "example.org"
+        settings.addForTesting("routes")
+        XCTAssertEqual(written, [.string("chrome:Old Job")])
+        settings.close()
+    }
+
     func testAProfileThatIsNotOnThisMacStaysChosen() {
         let here = SettingsModel.DetectedProfile(browser: "brave", browserLabel: "Brave", name: "Work")
         let pair = ProfilePair(detected: [here], defaultBrowser: nil, inherit: true)

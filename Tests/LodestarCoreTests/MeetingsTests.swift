@@ -291,4 +291,28 @@ final class MeetingsTests: XCTestCase {
         let candidate = Meetings.candidate(occurrences: [soon], now: now, leadMinutes: 5, spent: [])
         XCTAssertEqual(candidate?.phase, .soon(seconds: 30))
     }
+
+    private func sniffed(_ notes: String) -> Meetings.Link? {
+        Meetings.sniff(url: nil, location: nil, notes: notes)
+    }
+
+    func testTheShortTeamsLinkIsAMeetingTheBrowserOpens() throws {
+        let link = try XCTUnwrap(sniffed("Join: https://teams.microsoft.com/meet/2345678901?p=AbCdEf now"))
+        XCTAssertEqual(link, Meetings.Link(provider: .teams, url: "https://teams.microsoft.com/meet/2345678901?p=AbCdEf"))
+        XCTAssertNil(Meetings.nativeJoin(for: link), "the app's scheme takes only the long link")
+    }
+
+    func testAWebexInviteLinkIsAMeetingToldApartByItsNumber() throws {
+        let url = "https://acme.webex.com/acme/j.php?MTID=m0123456789abcdef"
+        let link = try XCTUnwrap(sniffed("Join \(url)."))
+        XCTAssertEqual(link, Meetings.Link(provider: .webex, url: url))
+        let one = copy(on: "Work", id: "a", url: url)
+        let other = copy(on: "Work", id: "a", url: "https://acme.webex.com/acme/j.php?MTID=mffffffffffffffff")
+        XCTAssertNotEqual(one.key, other.key)
+    }
+
+    func testTheFullStopEndingASentenceIsNotPartOfTheLink() {
+        XCTAssertEqual(sniffed("Join at https://meet.google.com/abc-defg-hij.")?.url, "https://meet.google.com/abc-defg-hij")
+        XCTAssertEqual(sniffed("Join at https://acme.webex.com/meet/ada.")?.url, "https://acme.webex.com/meet/ada")
+    }
 }

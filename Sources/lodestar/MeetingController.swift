@@ -23,6 +23,7 @@ final class MeetingController: NSObject {
 
     private lazy var store = EKEventStore()
     private var storeObserver: NSObjectProtocol?
+    private var wakeObserver: NSObjectProtocol?
     private var tick: Task<Void, Never>?
     private var countdown: Timer?
     private var occurrences: [Meetings.Occurrence] = []
@@ -182,6 +183,9 @@ final class MeetingController: NSObject {
             guard let self else { return }
             pendingRefresh.settle(for: self, after: .seconds(1)) { $0.refresh() }
         }
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main,
+        ) { [weak self] _ in self?.refresh() }
         tick = onMain(every: .seconds(300), label: "meetings.refresh") { [weak self] in
             guard let self else { return true }
             refresh()
@@ -251,6 +255,10 @@ final class MeetingController: NSObject {
             NotificationCenter.default.removeObserver(storeObserver)
         }
         storeObserver = nil
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+        }
+        wakeObserver = nil
         tick?.cancel(); tick = nil
         countdown?.invalidate(); countdown = nil
         pendingRefresh.cancel()
@@ -272,7 +280,7 @@ final class MeetingController: NSObject {
         )
         return store.events(matching: predicate)
             .compactMap { event in
-                guard !event.isAllDay else { return nil }
+                guard !event.isAllDay, event.status != .canceled else { return nil }
                 if let me = event.attendees?.first(where: { $0.isCurrentUser }),
                    me.participantStatus == .declined
                 {

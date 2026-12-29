@@ -712,15 +712,20 @@ package final class Actions {
         return window.appName.lowercased() == member.appName.lowercased()
     }
 
-    private func restoreBreath(_ record: BreathRecord) {
+    func restoreBreath(_ record: BreathRecord) {
+        func isStanding(_ member: BreathMember) -> Bool {
+            model.window(CGWindowID(member.windowID)).map { Self.isSameApp($0, member) && model.verify($0.id) } ?? false
+        }
+        let standing = Set(record.members.filter(isStanding).map { CGWindowID($0.windowID) })
         var resolvedPairs: [(member: BreathMember, id: CGWindowID)] = []
         var missing: [BreathMember] = []
         for member in record.members {
-            if let window = model.window(CGWindowID(member.windowID)), Self.isSameApp(window, member), model.verify(window.id) {
-                resolvedPairs.append((member, window.id))
+            let own = CGWindowID(member.windowID)
+            if standing.contains(own), !resolvedPairs.contains(where: { $0.id == own }) {
+                resolvedPairs.append((member, own))
                 continue
             }
-            let taken = Set(resolvedPairs.map(\.id))
+            let taken = standing.union(resolvedPairs.map(\.id))
             let candidates = aliveCandidates(bundleID: member.bundleID, appName: member.appName)
                 .filter { !taken.contains($0.id) }
             if let best = bestTitleMatch(member.title, in: candidates) {

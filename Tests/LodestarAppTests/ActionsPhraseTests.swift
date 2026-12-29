@@ -119,18 +119,15 @@ final class ActionsPhraseTests: XCTestCase {
         actions.undoLayout()
         XCTAssertEqual(members, [g])
     }
-}
 
-final class RecordingMover: WindowMoving, @unchecked Sendable {
-    func setFrame(_: WindowModel.Window, _: CGRect) -> Bool {
-        true
+    func testARestoredLayoutTakesEachAppsOwnWindowWhenTheNumbersHaveMoved() {
+        let (g, b, s) = (ids[0], ids[1], ids[2])
+        func member(_ id: CGWindowID, _ name: String) -> BreathMember {
+            BreathMember(windowID: id, bundleID: nil, appName: name, title: name, frame: .zero, display: "standin-display")
+        }
+        actions.restoreBreath(BreathRecord(path: "a", orientation: "horizontal", members: [member(s, "Ghostty"), member(b, "Brave")]))
+        XCTAssertEqual(Set(members), [g, b], "Slack has the number now, and Slack was never in the layout")
     }
-
-    func setPosition(_: WindowModel.Window, _: CGPoint) -> Bool {
-        true
-    }
-
-    func raise(_: WindowModel.Window) {}
 
     func testAWindowNumberMacOSGaveToAnotherAppIsNotTheLayoutsWindow() throws {
         let world = try StandInActionsWorld()
@@ -147,4 +144,16 @@ final class RecordingMover: WindowMoving, @unchecked Sendable {
         XCTAssertTrue(Actions.isSameApp(named, member("com.apple.Notes", "Notizen")), "an app renamed by the language is the same app")
         XCTAssertFalse(Actions.isSameApp(named, member("com.apple.mail", "Notes")))
     }
+}
+
+final class RecordingMover: WindowMoving, @unchecked Sendable {
+    func setFrame(_: WindowModel.Window, _: CGRect) -> Bool {
+        true
+    }
+
+    func setPosition(_: WindowModel.Window, _: CGPoint) -> Bool {
+        true
+    }
+
+    func raise(_: WindowModel.Window) {}
 }

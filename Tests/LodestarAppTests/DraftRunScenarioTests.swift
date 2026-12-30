@@ -167,6 +167,48 @@ final class DraftRunScenarioTests: XCTestCase {
         }
     }
 
+    private func landedEarlyBeforeTyping(ghost: String, then finals: [String]) -> String {
+        let intent = GatedIntent(answers: [])
+        let stage = Stage()
+        stage.draft.intend = { await intent.rewrite($0) }
+        stage.speech.settlesOnStop = false
+        stage.lode(".")
+        stage.speech.settle("Use the red one, actually no, the blue one.")
+        stage.pump(until: { intent.asked.count == 1 })
+        stage.speech.level(0.6)
+        stage.press("o")
+        stage.press("k")
+        stage.speech.hear(ghost)
+        stage.clock.advance(by: Draft.Reservation.anchorSeconds - 0.3)
+        stage.press("return")
+        XCTAssertTrue(stage.draft.isOpen, "still reading the first phrase")
+        let seen = stage.draft.buffer.text
+        XCTAssertTrue(seen.contains(ghost.suffix(7)) && seen.hasSuffix("ok"), seen)
+        stage.clock.advance(by: 0.5)
+        for final in finals {
+            stage.speech.settle(final)
+        }
+        let text = stage.draft.buffer.text
+        intent.release(0)
+        intent.release(1)
+        return text
+    }
+
+    func testALateFinalLandsBeforeWhatWasTypedWhileItWasSaid() {
+        for finals in [["And send it today."], ["And send", "it today."], ["", "And send it today."], [""]] {
+            let text = landedEarlyBeforeTyping(ghost: "and send it today", then: finals)
+            XCTAssertEqual(text.lowercased().components(separatedBy: "send it today").count, 2, "\(finals): \(text)")
+            XCTAssertTrue(text.hasSuffix("ok"), "typed after the words were said, so it stays after them, \(finals): \(text)")
+            XCTAssertEqual(text.components(separatedBy: "ok").count, 2, "\(finals): \(text)")
+        }
+    }
+
+    func testALateFinalThatWritesTheLandedWordsAsOneLandsOnce() {
+        let text = landedEarly(ghost: "it went up ten percent", then: ["It went up 10%."])
+        XCTAssertTrue(text.contains("up 10%"), text)
+        XCTAssertFalse(text.contains("percent"), text)
+    }
+
     func testAPasteFromWindowsKeepsOneLineBreakPerLine() {
         let stage = Stage()
         stage.draft.editingStyle = .standard

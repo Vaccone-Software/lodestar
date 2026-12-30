@@ -84,6 +84,35 @@ final class DraftReservedTests: XCTestCase {
         XCTAssertEqual(Draft.Reserved.stillOwed(of: "call Ana tomorrow at noon", after: Heard("Call Anna")), "tomorrow at noon")
     }
 
+    func testWordsAFinalWritesAsOneAreNotOwedAgain() {
+        for (landed, heard) in [
+            ("it went up ten percent", "It went up 10%."), ("it costs five dollars and fifty cents", "It costs $5.50."),
+            ("it costs fifty cents", "It costs $0.50."), ("that is five million dollars", "That is $5 million."),
+            ("email john at example dot com", "Email john@example.com."),
+            ("see you march third twenty twenty six", "See you March 3, 2026."),
+            ("call five five five one two one two", "Call 555-1212."), ("meet at five thirty pm", "Meet at 5:30pm."),
+            ("open read me dot md", "Open readme.md."),
+        ] {
+            XCTAssertEqual(Draft.Reserved.stillOwed(of: landed, after: Heard(heard)), "", landed)
+        }
+    }
+
+    func testWordsAfterOnesWrittenAsOneAreStillOwed() {
+        for (landed, heard, owed) in [
+            ("it went up ten percent at noon", "It went up 10%", "at noon"),
+            ("it costs five dollars and we go", "It costs $5.", "and we go"),
+            ("it went up ten percent", "It went up 10", "percent"),
+            ("meet at noon", "Meet", "at noon"), ("write john at example dot com today", "Write john@example.com", "today"),
+        ] {
+            XCTAssertEqual(Draft.Reserved.stillOwed(of: landed, after: Heard(heard)), owed, landed)
+        }
+    }
+
+    func testWhatAFinalAddsIsFoundPastWordsWrittenAsOne() {
+        XCTAssertEqual(Draft.Reserved.added(by: Heard("It went up 10% today."), to: "it went up ten percent")?.text, "today.")
+        XCTAssertNil(Draft.Reserved.added(by: Heard("It went up 10%."), to: "it went up ten percent"))
+    }
+
     func testWhatAFinalAddsToLandedWordsIsFoundThoughSomeWereHeardDifferently() {
         XCTAssertEqual(Draft.Reserved.added(by: Heard("Call Anna tomorrow and ask."), to: "call Ana tomorrow")?.text, "and ask.")
         XCTAssertNil(Draft.Reserved.added(by: Heard("Call Anna"), to: "call Ana tomorrow"))

@@ -739,6 +739,7 @@ package final class DraftController {
     }
 
     private func settle(_ heard: Heard, overLanded landed: LandedGhost) {
+        guard !heard.text.allSatisfy(\.isWhitespace) else { return }
         ghostLanded = nil
         let owed = Draft.Reserved.stillOwed(of: landed.text, after: heard)
         guard buffer == landed.after else {
@@ -762,6 +763,10 @@ package final class DraftController {
         } ?? landed.before.reservation
         settle(heard)
         guard !owed.isEmpty else { return }
+        if let anchor = landed.before.anchor {
+            let end = anchor + buffer.count - landed.before.buffer.count
+            reservation = reservation.after(.pastEdit(at: end, now: clock.now(), session: session))
+        }
         buffer.showGhost(owed)
         landGhost()
     }

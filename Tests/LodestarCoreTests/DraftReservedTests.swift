@@ -91,7 +91,12 @@ final class DraftReservedTests: XCTestCase {
             ("email john at example dot com", "Email john@example.com."),
             ("see you march third twenty twenty six", "See you March 3, 2026."),
             ("call five five five one two one two", "Call 555-1212."), ("meet at five thirty pm", "Meet at 5:30pm."),
-            ("open read me dot md", "Open readme.md."),
+            ("open read me dot md", "Open readme.md."), ("it costs five dollars and five cents", "It costs $5.05."),
+            ("meet at ten oh five", "Meet at 10:05."), ("call five five five oh one two three", "Call 555-0123."),
+            ("call eight hundred five five five one two one two", "Call 800-555-1212."),
+            ("I agree a hundred percent", "I agree 100%."), ("up two and a half percent", "Up 2.5%."),
+            ("up ten to fifteen percent", "Up 10-15%."), ("it is five degrees celsius", "It is 5°C."),
+            ("we won two to one", "We won 2:1."), ("on march twenty first", "On March 21st."),
         ] {
             XCTAssertEqual(Draft.Reserved.stillOwed(of: landed, after: Heard(heard)), "", landed)
         }
@@ -102,10 +107,19 @@ final class DraftReservedTests: XCTestCase {
             ("it went up ten percent at noon", "It went up 10%", "at noon"),
             ("it costs five dollars and we go", "It costs $5.", "and we go"),
             ("it went up ten percent", "It went up 10", "percent"),
+            ("give me five dollars dollar bills", "Give me $5", "dollar bills"),
             ("meet at noon", "Meet", "at noon"), ("write john at example dot com today", "Write john@example.com", "today"),
         ] {
             XCTAssertEqual(Draft.Reserved.stillOwed(of: landed, after: Heard(heard)), owed, landed)
         }
+    }
+
+    func testALongLateFinalIsPlacedBeforeTheHandNotices() {
+        let landed = Array(repeating: "send ten percent of the report to Sam today", count: 10).joined(separator: " ")
+        let heard = Heard(Array(repeating: "Send 10% of the report to Sam today.", count: 10).joined(separator: " "))
+        let began = ContinuousClock.now
+        XCTAssertEqual(Draft.Reserved.stillOwed(of: landed, after: heard), "")
+        XCTAssertLessThan(began.duration(to: .now), .seconds(2))
     }
 
     func testWhatAFinalAddsIsFoundPastWordsWrittenAsOne() {

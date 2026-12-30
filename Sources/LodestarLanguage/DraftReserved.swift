@@ -48,10 +48,12 @@ public extension Draft {
         public static func stillOwed(of landed: String, after heard: Heard) -> String {
             let landed = spoken(SpokenNumbers.written(landed))
             let final = spoken(SpokenNumbers.written(heard.text))
-            let owed = landed.dropFirst(covered(of: landed, by: final))
+            let known = covered(of: landed, by: final)
+            let owed = landed.dropFirst(known)
             let signs = Set(final.suffix(2).joined())
-            return owed.drop { word in signsAfterTheirNumber[normalized(word)].map { !signs.isDisjoint(with: $0) } ?? false }
-                .joined(separator: " ")
+            let signOwed = owed.first.flatMap { signsAfterTheirNumber[normalized($0)] }.map { !signs.isDisjoint(with: $0) } ?? false
+            let signTaken = known > 0 && signsAfterTheirNumber[normalized(landed[known - 1])] != nil
+            return owed.dropFirst(signOwed && !signTaken ? 1 : 0).joined(separator: " ")
         }
 
         public static func added(by heard: Heard, to landed: String) -> Heard? {
@@ -74,53 +76,88 @@ public extension Draft {
         ]
         private static let signsBetweenWords: [String: Set<Character>] = [
             "at": ["@"], "dot": ["."], "point": ["."], "and": ["$", "€", "£"], "dash": ["-"], "hyphen": ["-"],
-            "slash": ["/"], "colon": [":"], "underscore": ["_"], "plus": ["+"],
+            "slash": ["/"], "colon": [":"], "underscore": ["_"], "plus": ["+"], "to": ["-", "–", ":"],
+        ]
+        private static let ordinals: [String: Int] = [
+            "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9,
         ]
 
-        private static func writesAsOne(_ words: ArraySlice<Substring>, _ token: Substring) -> Bool {
-            let written = String(token).trimmingCharacters(in: CharacterSet(charactersIn: ".,;:!?\"“”()"))
-            guard written.contains(where: { !$0.isLetter && $0 != "'" && $0 != "’" }) else { return false }
-            let words = words.map(normalized), signs = Set(written)
-            guard let first = words.first, let last = words.last,
-                  signsBetweenWords[first] == nil, signsAfterTheirNumber[first] == nil, signsBetweenWords[last] == nil
-            else { return false }
-            var said = ""
-            var index = 0
-            while index < words.count {
-                let word = words[index]
-                index += 1
-                if let sign = signsBetweenWords[word] ?? signsAfterTheirNumber[word], !signs.isDisjoint(with: sign) {
-                    continue
-                }
-                if let ten = SpokenNumbers.tens[word] {
-                    let unit = index < words.count ? SpokenNumbers.units[words[index]].flatMap { 1 ... 9 ~= $0 ? $0 : nil } : nil
-                    said += String(ten + (unit ?? 0))
-                    index += unit == nil ? 0 : 1
-                } else {
-                    said += SpokenNumbers.units[word].map(String.init) ?? word
-                }
+        private struct Compact {
+            let signs: Set<Character>
+            let characters: String
+
+            init?(_ token: Substring) {
+                let written = String(token).trimmingCharacters(in: CharacterSet(charactersIn: ".,;:!?\"“”()"))
+                guard written.contains(where: { !$0.isLetter && $0 != "'" && $0 != "’" }) else { return nil }
+                signs = Set(written)
+                characters = Self.bare(normalized(written).replacing(/([0-9])(st|nd|rd|th)$/) { $0.1 })
             }
-            return said.drop { $0 == "0" } == normalized(written).drop { $0 == "0" }
+
+            static func bare(_ text: String) -> String {
+                String(text.drop { $0 == "0" })
+            }
+
+            func writes(_ words: ArraySlice<String>) -> Bool {
+                guard let first = words.first, let last = words.last,
+                      signsBetweenWords[first] == nil, signsAfterTheirNumber[first] == nil, signsBetweenWords[last] == nil
+                else { return false }
+                var said = ""
+                var rest = words
+                var afterSign = false
+                while let word = rest.popFirst() {
+                    let isSign = signsAfterTheirNumber[word] != nil
+                    guard !(isSign && afterSign) else { return false }
+                    afterSign = isSign
+                    if signs.contains("."), word == "and", rest.starts(with: ["a", "half"]) {
+                        rest = rest.dropFirst(2)
+                        said += "5"
+                    } else if let sign = signsBetweenWords[word] ?? signsAfterTheirNumber[word], !signs.isDisjoint(with: sign) {
+                        continue
+                    } else if word == "a", rest.first == "hundred" {
+                        rest = rest.dropFirst()
+                        said += "100"
+                    } else if let ten = SpokenNumbers.tens[word] ?? Int(word).flatMap({ SpokenNumbers.tens.values.contains($0) ? $0 : nil }) {
+                        let unit = rest.first.flatMap { SpokenNumbers.units[$0] ?? ordinals[$0] }.flatMap { 1 ... 9 ~= $0 ? $0 : nil }
+                        rest = rest.dropFirst(unit == nil ? 0 : 1)
+                        said += String(ten + (unit ?? 0))
+                    } else if let unit = SpokenNumbers.units[word] ?? Int(word) {
+                        let cents = unit < 10 && !said.isEmpty && (rest.first == "cents" || rest.first == "cent")
+                        said += cents ? "0\(unit)" : String(unit)
+                        if rest.first == "hundred" {
+                            rest = rest.dropFirst()
+                            said += "00"
+                        }
+                    } else if signs.contains("°"), word == "celsius" || word == "fahrenheit" {
+                        said += word.prefix(1)
+                    } else {
+                        said += word == "oh" ? "0" : word
+                    }
+                }
+                return Self.bare(said) == characters
+            }
         }
 
         private static func covered(of tokens: [Substring], by otherTokens: [Substring]) -> Int {
             let words = tokens.map(normalized), others = otherTokens.map(normalized)
+            let compactWords = tokens.map(Compact.init), compactOthers = otherTokens.map(Compact.init)
             var table = Array(repeating: Array(repeating: Double.infinity, count: others.count + 1), count: words.count + 1)
             table[0][0] = 0
             for row in table.indices {
                 for column in table[row].indices {
                     let here = table[row][column]
                     guard here < .infinity else { continue }
-                    for size in 2 ... mostWordsInOne {
-                        if row + size <= words.count, column < others.count,
-                           here < table[row + size][column + 1], writesAsOne(tokens[row ..< row + size], otherTokens[column])
-                        {
-                            table[row + size][column + 1] = here
+                    if column < others.count, let compact = compactOthers[column] {
+                        for size in 2 ... mostWordsInOne where row + size <= words.count {
+                            if here < table[row + size][column + 1], compact.writes(words[row ..< row + size]) {
+                                table[row + size][column + 1] = here
+                            }
                         }
-                        if row < words.count, column + size <= others.count,
-                           here < table[row + 1][column + size], writesAsOne(otherTokens[column ..< column + size], tokens[row])
-                        {
-                            table[row + 1][column + size] = here
+                    }
+                    if row < words.count, let compact = compactWords[row] {
+                        for size in 2 ... mostWordsInOne where column + size <= others.count {
+                            if here < table[row + 1][column + size], compact.writes(others[column ..< column + size]) {
+                                table[row + 1][column + size] = here
+                            }
                         }
                     }
                     for (rows, columns) in [(1, 0), (0, 1), (1, 1), (2, 1), (1, 2)]

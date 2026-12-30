@@ -132,6 +132,7 @@ public extension Draft {
                     } else {
                         said += word == "oh" ? "0" : word
                     }
+                    guard characters.hasPrefix(Self.bare(said)) else { return false }
                 }
                 return Self.bare(said) == characters
             }
@@ -139,6 +140,9 @@ public extension Draft {
 
         private static func covered(of tokens: [Substring], by otherTokens: [Substring]) -> Int {
             let words = tokens.map(normalized), others = otherTokens.map(normalized)
+            let lengths = words.map(\.count), otherLengths = others.map(\.count)
+            let kinds = words.map { words.firstIndex(of: $0) ?? 0 }, otherKinds = others.map { others.firstIndex(of: $0) ?? 0 }
+            var compared = [Double?](repeating: nil, count: words.count * others.count)
             let compactWords = tokens.map(Compact.init), compactOthers = otherTokens.map(Compact.init)
             var table = Array(repeating: Array(repeating: Double.infinity, count: others.count + 1), count: words.count + 1)
             table[0][0] = 0
@@ -163,9 +167,20 @@ public extension Draft {
                     for (rows, columns) in [(1, 0), (0, 1), (1, 1), (2, 1), (1, 2)]
                         where row + rows <= words.count && column + columns <= others.count
                     {
-                        let cost = rows * columns == 0 ? 1 : difference(words[row ..< row + rows].joined(),
-                                                                        others[column ..< column + columns].joined())
-                        guard rows * columns != 2 || cost < heardAsOne else { continue }
+                        let cost: Double
+                        if rows * columns == 0 {
+                            cost = 1
+                        } else if rows * columns == 1 {
+                            let pair = kinds[row] * others.count + otherKinds[column]
+                            cost = compared[pair] ?? difference(words[row], others[column])
+                            compared[pair] = cost
+                        } else {
+                            let length = lengths[row ..< row + rows].reduce(0, +)
+                            let otherLength = otherLengths[column ..< column + columns].reduce(0, +)
+                            guard Double(abs(length - otherLength)) < heardAsOne * Double(max(length, otherLength)) else { continue }
+                            cost = difference(words[row ..< row + rows].joined(), others[column ..< column + columns].joined())
+                            guard cost < heardAsOne else { continue }
+                        }
                         let reached = here + cost
                         if reached < table[row + rows][column + columns] {
                             table[row + rows][column + columns] = reached

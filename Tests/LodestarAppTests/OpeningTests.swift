@@ -172,5 +172,45 @@ final class OpeningTests: XCTestCase {
     func testTheOpeningNamesTheKeyTheyChose() {
         XCTAssertTrue(Opening.lodestar.scenes(trigger: .leftCommand)[0].sub.contains("left Command"))
         XCTAssertTrue(Opening.lodestar.scenes(trigger: .rightCommand)[0].sub.contains("right Command"))
+        let keepLeft = Opening.lodestar.scenes(trigger: .leftCommand).first { $0.beat == .keep }
+        let keepRight = Opening.lodestar.scenes(trigger: .rightCommand).first { $0.beat == .keep }
+        XCTAssertTrue(keepLeft?.sub.contains("right Command") == true)
+        XCTAssertTrue(keepRight?.sub.contains("left Command") == true)
+        let optionsLeft = Opening.keep.scenes(trigger: .leftCommand).first { $0.beat == .options }
+        let optionsRight = Opening.keep.scenes(trigger: .rightCommand).first { $0.beat == .options }
+        XCTAssertTrue(optionsLeft?.sub.contains("right Command") == true)
+        XCTAssertTrue(optionsRight?.sub.contains("left Command") == true)
+    }
+
+    func testCommandStepsRejectStarHeldAndStarTapped() {
+        let cases: [(Opening, Opening.Beat, String, Bool)] = [
+            (.lodestar, .keep, "v", true),
+            (.keep, .options, "k", false),
+        ]
+        for (opening, beat, key, shift) in cases {
+            var held = run(opening)
+            while held.scene.beat != beat {
+                _ = held.take(.advance, at: 0)
+            }
+            _ = held.take(.star(down: true), at: 1)
+            XCTAssertEqual(held.take(.key(key, star: true, shift: shift, command: true), at: 1.1), .nothing,
+                           "\(opening) \(beat): holding star must not satisfy Command")
+            XCTAssertEqual(held.take(.key(key, shift: shift, command: true), at: 1.2), .nothing,
+                           "\(opening) \(beat): starDown must not satisfy Command even when event lacks star flag")
+            _ = held.take(.star(down: false), at: 1.3)
+            XCTAssertEqual(held.take(.key(key, shift: shift, command: true), at: 1.4), .sceneDone,
+                           "\(opening) \(beat): switching to the other Command key works right away")
+
+            var tapped = run(opening)
+            while tapped.scene.beat != beat {
+                _ = tapped.take(.advance, at: 0)
+            }
+            _ = tapped.take(.star(down: true), at: 1)
+            _ = tapped.take(.star(down: false), at: 1.05)
+            XCTAssertEqual(tapped.take(.key(key, shift: shift), at: 1.2), .nothing,
+                           "\(opening) \(beat): a star tap must not satisfy Command")
+            XCTAssertEqual(tapped.take(.key(key, shift: shift, command: true), at: 1.3), .sceneDone,
+                           "\(opening) \(beat): plain Command works right after a star tap was rejected")
+        }
     }
 }

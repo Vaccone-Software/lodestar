@@ -292,7 +292,7 @@ extension OpeningFilm {
             size *= min(1, Self.wordsRoom / wide(text, BarTheme.spokenFont(size: size, strong: true, night: night)))
         }
         let big = BarTheme.spokenFont(size: size, strong: true, night: night)
-        let small = BarTheme.spokenFont(size: size * Self.wordsUnder, strong: false, night: night)
+        let small = BarTheme.spokenFont(size: max(BarTheme.Scale.body / zoom, size * Self.wordsUnder), strong: false, night: night)
         let first = ceil(big.ascender - big.descender), second = ceil(small.ascender - small.descender)
         let holder = Piece(look)
         let made = Spoken(holder: holder, zoom: zoom, height: under.isEmpty ? first : first + second)

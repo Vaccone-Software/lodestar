@@ -104,7 +104,7 @@ package enum Opening: String, CaseIterable, Sendable {
         case .lodestar: Self.lodestar(trigger: trigger, editor: editor, readsKeys: readsKeys, offersApps: offersApps)
         case .click: Self.clickScenes + [Self.keys("Start clicking")]
         case .scroll: Self.scrollScenes + [Self.keys("Start scrolling")]
-        case .keep: Self.keepScenes + [Self.keys("Open Keep")]
+        case .keep: Self.keepScenes(trigger: trigger) + [Self.keys("Open Keep")]
         case .select: Self.selectScenes + [Self.keys("Start selecting")]
         case .layouts: Self.layoutScenes + [Self.keys("Open Layouts")]
         }
@@ -120,6 +120,7 @@ package enum Opening: String, CaseIterable, Sendable {
 
     private static func lodestar(trigger: Config.Trigger, editor: Bool, readsKeys: Bool, offersApps: Bool) -> [Scene] {
         let hand = trigger == .leftCommand ? "left" : "right"
+        let other = trigger == .leftCommand ? "right" : "left"
         func film(_ beat: Beat, _ say: String, sub: String = "", _ step: Step, waits: Bool = false) -> Scene {
             Scene(say: say, sub: sub, steps: [step], beat: beat, waits: waits)
         }
@@ -139,7 +140,7 @@ package enum Opening: String, CaseIterable, Sendable {
             ]
         }
         scenes += [
-            film(.keep, "Shift, Command, V finds what you copied.", .press("v", shift: true, command: true)),
+            film(.keep, "Shift, Command, V finds what you copied.", sub: "Use your \(other) Command key.", .press("v", shift: true, command: true)),
             film(.paste, "J is the newest. Press it.", .press("j")),
             film(.click, "Click without the mouse. Star, semicolon.", .press(";", star: true)),
             film(.send, "F is on Send. Press it.", .press("f")),
@@ -168,14 +169,18 @@ package enum Opening: String, CaseIterable, Sendable {
         act(.reach, "Return moves you there.", .press("return")),
     ]
 
-    private static let keepScenes = [
-        act(.newest, "Everything you copied. J is the newest.", .press("j")),
-        act(.options, "To change a card, hold Command. Press K.", .press("k", command: true)),
-        act(.discard, "D deletes it.", .press("d")),
-        act(.seek, "Need a word from another window? Equals.", .press("=")),
-        act(.hunt, "Type how it starts. H, then X.", .type("hx")),
-        act(.bring, "Return brings all of it here.", .press("return")),
-    ]
+    private static func keepScenes(trigger: Config.Trigger) -> [Scene] {
+        let other = trigger == .leftCommand ? "right" : "left"
+        return [
+            act(.newest, "Everything you copied. J is the newest.", .press("j")),
+            Scene(say: "To change a card, hold Command. Press K.", sub: "Use your \(other) Command key.",
+                  steps: [.press("k", command: true)], beat: .options),
+            act(.discard, "D deletes it.", .press("d")),
+            act(.seek, "Need a word from another window? Equals.", .press("=")),
+            act(.hunt, "Type how it starts. H, then X.", .type("hx")),
+            act(.bring, "Return brings all of it here.", .press("return")),
+        ]
+    }
 
     private static let selectScenes = [
         act(.first, "Type the first word you want. Type place.", .type("place")),
@@ -276,7 +281,10 @@ package struct OpeningRun: Equatable {
                 return .left
             }
             guard !repeated || key == "delete" else { return .nothing }
-            return strike(key, star: star || starDown || starTapped(now), shift: shift, command: command)
+            let hasStar = star || starDown || starTapped(now)
+            starAt = nil
+            starReady = starDown
+            return strike(key, star: hasStar, shift: shift, command: command)
         }
     }
 
@@ -309,7 +317,7 @@ package struct OpeningRun: Equatable {
                 asksForKeys = true
                 return pass()
             }
-            if key == wanted, !needsStar || star, !needsShift || shift, !needsCommand || command || star {
+            if key == wanted, !needsStar || star, !needsShift || shift, !needsCommand || (command && !star) {
                 if wanted == "return", scene.waits {
                     accepted = true
                 }

@@ -1804,6 +1804,21 @@ package final class DraftController {
         return true
     }
 
+    package func releaseHold() {
+        guard isOpen, !isLanding, door == .speak else { return }
+        if buffer.text.isEmpty, buffer.ghost.isEmpty, speechUnavailable {
+            return
+        }
+        commit()
+    }
+
+    private var speechUnavailable: Bool {
+        switch speechState {
+        case .denied, .unavailable, .failed, .wedged: true
+        case .preparing, .listening, .paused, nil: false
+        }
+    }
+
     package func commit() {
         guard case let .open(_, draft, _) = lifecycle.state else { return }
         if clipOrigin != nil {

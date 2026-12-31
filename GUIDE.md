@@ -24,7 +24,7 @@ Star is **right ⌘** (configurable in `~/.config/lodestar/lodestar.json`). On s
 | `star =`                       | Letters: the map stays up, press or click any letter to give it another app |
 | `⌘K` in the launcher / Ask     | Choose the app's letter · add a link · route a host or search — written into the config · open somewhere else once (Ask) |
 | `star -`                       | Commands: the frontmost app's verbs, fuzzy, `↵` runs one                     |
-| `star .`                       | Speak, in the draft: speak and type into one cursor, `⏎` pastes where yours was, `⇧⏎` new line, `esc` closes it and keeps it in the clipboard (in the Vim style the first `esc` goes to normal mode) |
+| `star .`                       | Speak, in the draft: speak and type into one cursor, `⏎` pastes where yours was, `⇧⏎` new line, `esc` closes it and keeps it in the clipboard (in the Vim style the first `esc` goes to normal mode); hold `.` while speaking and let go to paste on release |
 | `star ⇧.`                      | The draft, editing what is already written: the field's text (or selection) pulled in, silent, typing, `⏎` puts it back, `esc` closes it (in the Vim style, normal mode first) |
 | `` star `  ``                  | Scroll: `j/k` `h/l` · `d/u` half-page · `⇧` 3× / full page · `gg`/`⇧G` `0`/`$` edges · `/` aims at a word |
 | `star ;`                       | Click: a letter clicks what wears it, `⇧letter` stays for more, `/` searches |

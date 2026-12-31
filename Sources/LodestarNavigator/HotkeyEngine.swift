@@ -113,6 +113,8 @@ package final class HotkeyEngine {
     private var armedAt: Date?
     private var armExpiry: DispatchWorkItem?
     static let armSeconds: TimeInterval = 1.0
+    private var draftHoldStart: Date?
+    static let draftHoldSeconds: TimeInterval = 0.35
     private let tapWatch = TapWatch()
     private var announcedDead: BlindKind?
 
@@ -438,6 +440,7 @@ package final class HotkeyEngine {
     }
 
     private func recover(reason: String) {
+        draftHoldStart = nil
         resetToIdle(reason: reason)
         strand(all: true, now: clock.now())
         onTapReset?()
@@ -608,6 +611,13 @@ package final class HotkeyEngine {
                 }
             }
             guard let key = Keys.name(for: keycode) else { return Unmanaged.passUnretained(event) }
+            if key == ".", let began = draftHoldStart {
+                draftHoldStart = nil
+                if draft.isOpen, clock.now().timeIntervalSince(began) >= Self.draftHoldSeconds {
+                    draft.releaseHold()
+                }
+                return nil
+            }
             return dispatch(core.keyUp(key: key), event: event)
         }
         guard type == .keyDown else { return Unmanaged.passUnretained(event) }
@@ -622,6 +632,10 @@ package final class HotkeyEngine {
 
         let keycode = event.getIntegerValueField(.keyboardEventKeycode)
         let named = Keys.name(for: keycode)
+        let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+        if !isRepeat, draftHoldStart != nil {
+            draftHoldStart = nil
+        }
         if stripWatch != nil, actingInputWasHuman,
            event.getIntegerValueField(.keyboardEventAutorepeat) == 0
         {
@@ -736,7 +750,7 @@ package final class HotkeyEngine {
             if !core.isIdle {
                 _ = apply(core.reset(), event: nil); hud.hide(.guide)
             }
-            if event.getIntegerValueField(.keyboardEventAutorepeat) != 0, draft.justOpened(clock.now()) {
+            if isRepeat, (key == "." && draftHoldStart != nil) || draft.justOpened(clock.now()) {
                 return nil
             }
             lastActivityAt = clock.now()
@@ -1470,6 +1484,9 @@ package final class HotkeyEngine {
                 walkSignal?(.commandsOpened)
             case let .showDraft(door):
                 draft.open(door: door)
+                if door == .speak, actingInputWasHuman {
+                    draftHoldStart = clock.now()
+                }
                 walkSignal?(.draftOpened)
             case let .draftPosture(door):
                 draft.posture(door: door)

@@ -1482,6 +1482,107 @@ final class DraftInterleaveTests: XCTestCase {
         XCTAssertEqual(stage.draft.buffer.text, "First thing. Second thing. then",
                        "said, typed, said — in the order it happened")
     }
+
+    func testHoldingPeriodPastesOnRelease() {
+        let stage = Stage()
+        stage.hold()
+        stage.keyDown(".")
+        stage.release()
+        XCTAssertTrue(stage.draft.isOpen)
+        stage.clock.advance(by: 1.5)
+        XCTAssertTrue(stage.pressRepeat("."), "period autorepeat stays swallowed for the whole hold")
+        XCTAssertEqual(stage.draft.buffer.text, "")
+        stage.speech.settle("On my way.")
+        stage.keyUp(".")
+        XCTAssertFalse(stage.draft.isOpen)
+        XCTAssertEqual(stage.pasteboard, ["On my way."])
+        XCTAssertEqual(stage.posted.map(\.key), ["v"])
+    }
+
+    func testTapStarThenHoldPeriodPastesOnRelease() {
+        let stage = Stage()
+        stage.tapLode()
+        stage.keyDown(".")
+        XCTAssertTrue(stage.draft.isOpen)
+        stage.clock.advance(by: 0.6)
+        stage.speech.hear("sounds good")
+        stage.keyUp(".")
+        XCTAssertFalse(stage.draft.isOpen)
+        XCTAssertEqual(stage.pasteboard, ["sounds good."])
+        XCTAssertEqual(stage.posted.map(\.key), ["v"])
+    }
+
+    func testQuickStarPeriodStaysOpen() {
+        let stage = Stage()
+        stage.hold()
+        stage.keyDown(".")
+        stage.clock.advance(by: 0.1)
+        stage.keyUp(".")
+        stage.release()
+        XCTAssertTrue(stage.draft.isOpen, "a quick press opens the draft hands-free")
+    }
+
+    func testHoldingPeriodWithNothingSpokenClosesCleanly() {
+        let stage = Stage()
+        stage.hold()
+        stage.keyDown(".")
+        stage.release()
+        stage.clock.advance(by: 0.6)
+        stage.keyUp(".")
+        XCTAssertFalse(stage.draft.isOpen)
+        XCTAssertTrue(stage.pasteboard.isEmpty)
+        XCTAssertTrue(stage.posted.isEmpty)
+    }
+
+    func testHoldingPeriodStaysOpenWhenMicrophoneFailed() {
+        let stage = Stage()
+        stage.hold()
+        stage.keyDown(".")
+        stage.release()
+        stage.speech.deny()
+        stage.clock.advance(by: 0.6)
+        stage.keyUp(".")
+        XCTAssertTrue(stage.draft.isOpen, "leaves the error visible on the foot")
+        XCTAssertTrue(stage.posted.isEmpty)
+    }
+
+    func testAnotherKeyDuringHoldCancelsAutoPaste() {
+        let stage = Stage()
+        stage.hold()
+        stage.keyDown(".")
+        stage.release()
+        stage.clock.advance(by: 0.6)
+        cmd(stage, "h")
+        stage.keyUp(".")
+        XCTAssertTrue(stage.draft.isOpen, "typing switched to hands-free editing")
+        XCTAssertEqual(stage.draft.buffer.text, "h")
+        XCTAssertTrue(stage.posted.isEmpty)
+    }
+
+    func testHoldingEditDoorNeverCommitsOnRelease() {
+        let stage = Stage()
+        stage.field = DraftController.Field(selection: "keep me", value: "keep me", cursor: 7)
+        stage.hold(shift: true)
+        stage.keyDown(".", shift: true)
+        stage.release()
+        stage.clock.advance(by: 0.6)
+        stage.keyUp(".")
+        XCTAssertTrue(stage.draft.isOpen, "star shift period is the edit door, never push-to-talk")
+        XCTAssertTrue(stage.posted.isEmpty)
+    }
+
+    func testHoldingStarPeriodInAnOpenDraftStaysASetter() {
+        let stage = Stage()
+        stage.lode(".", shift: true)
+        cmd(stage, "h"); cmd(stage, "i")
+        stage.hold()
+        stage.keyDown(".")
+        stage.release()
+        stage.clock.advance(by: 0.6)
+        stage.keyUp(".")
+        XCTAssertTrue(stage.draft.isOpen, "pressing star period while open turns listening on, never commits")
+        XCTAssertTrue(stage.posted.isEmpty)
+    }
 }
 
 final class DraftSecureInputTests: XCTestCase {
